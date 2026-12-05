@@ -5403,22 +5403,15 @@
       return false;
     }
 
-    function addParty(name, seats, color, merge=false) {
+    function addParty(name, seats, color, hierarchy = {}) {
       name = name.trim().replace(/\s+/g,' ').substring(0,50);
-      if (!name || seats <= 0 || seats > 5000) return;
+      if (!name || seats < 0 || seats > 5000 || (!seats && !hierarchy.groupSeats)) return;
       if (isJunkName(name)) return;
-      const key = name.toLowerCase().replace(/\s+/g,'');
-      if (seen.has(key)) {
-        if (merge) {
-          // Update seats on existing entry
-          const ex = results.find(r => r.name.toLowerCase().replace(/\s+/g,'') === key);
-          if (ex) ex.seats += seats;
-        }
-        return;
-      }
+      const key = hierarchy.importKey || name.toLowerCase().replace(/\s+/g,'');
+      if (seen.has(key)) return;
       seen.add(key);
       const _randomColor = randomPartyColor();
-      results.push({ name, seats, color: color || _randomColor, _randomColor });
+      results.push({ name, seats, color: color || _randomColor, _randomColor, ...hierarchy });
     }
 
     function enrichColor(name, color) {
@@ -5538,11 +5531,10 @@
       //   <dd>  — main party listing (Riksdag, many others) ← most common, was being missed
       //   <li>  — sub-bullet entries (footnoted parties, sub-components)
       //   <div> — occasionally used
-      // Strategy: collect ALL of dd, li, dl, div that contain "(N)" and a color swatch,
-      // process each node's own text only (stripping nested children first),
-      // then fall back to plain text splitting if nothing found.
+      // Read each entry's own label and total before interpreting its nested list.
+      // Definition-list headings often just label blocs, not parties.
 
-      function extractNodeParty(node, allowSublistCheck) {
+      function extractNodeParty(node) {
         // Clone and strip noise: style/script, sup (footnotes), and nested lists/dls
         const clone = node.cloneNode(true);
         clone.querySelectorAll('style, script, sup, link').forEach(e => e.remove());
@@ -5561,8 +5553,9 @@
         if (!name || isJunkName(name)) return null;
         if (/mixed\s*group/i.test(name)) return null;
 
-        // Skip aggregate group rows that have child party entries nested inside
-        if (allowSublistCheck && node.querySelector('dd, li')) return null;
+        // Keep the legacy handling of definition-list aggregates. Numeric
+        // list-item parents, on the other hand, can own a caucus breakdown.
+        if (node.tagName !== 'LI' && node.querySelector('dd, li')) return null;
 
         // Find color: look for legend-color spans or any background-styled element
         // Search the ORIGINAL node (not clone) so styles are intact
@@ -5577,11 +5570,14 @@
             ancestor = ancestor.parentElement;
           }
           if (inSub) continue;
-          const hex = toHex(extractColor(el.getAttribute('style')||''));
-          if (hex && !isWhiteish(hex) && !isDarkish(hex)) { color = hex; break; }
+          const style = el.getAttribute('style') || '';
+          const isLegend = el.classList.contains('legend-color');
+          const hex = toHex(extractColor(style)) ||
+            (isLegend && /background(?:-color)?\s*:\s*black\b/i.test(style) ? '#000000' : null);
+          if (hex && (isLegend || (!isWhiteish(hex) && !isDarkish(hex)))) { color = hex; break; }
         }
 
-        return { name, seats, color };
+        return seats > 0 && seats <= 5000 ? { name, seats, color, children: [] } : null;
       }
 
       // Collect candidate nodes in priority order: dd first (main entries), then li (sub-bullets)
@@ -5593,33 +5589,54 @@
       });
       const candidates = [...ddNodes, ...liNodes, ...divNodes];
 
-      // Instead of deduplicating by seen-first, accumulate seats for same-named parties
-      // (e.g. Sweden Democrats appears as 70 main + 2 sub-bullet = 72 total)
-      // Use a temporary map keyed by normalized name
-      const partyAccum = new Map(); // key -> {name, seats, color}
+      const entries = new Map();
+      for (const node of candidates) {
+        const party = extractNodeParty(node);
+        if (party) entries.set(node, party);
+      }
 
-      let parsed = 0;
-      candidates.forEach(node => {
-        const result = extractNodeParty(node, true);
-        if (!result) return;
-        const key = result.name.toLowerCase().replace(/\s+/g,'');
-        if (partyAccum.has(key)) {
-          // Accumulate seats, keep first color found
-          const existing = partyAccum.get(key);
-          existing.seats += result.seats;
-        } else {
-          partyAccum.set(key, { name: result.name, seats: result.seats, color: result.color });
+      const roots = [];
+      for (const [node, party] of entries) {
+        let parent;
+        if (node.tagName === 'LI') {
+          for (let el = node.parentElement; el && el !== tdEl; el = el.parentElement) {
+            if (el.tagName === 'LI' && entries.has(el)) { parent = entries.get(el); break; }
+          }
         }
-        parsed++;
-      });
+        (parent ? parent.children : roots).push(party);
+      }
 
-      // Now add accumulated parties (skip junk that may have crept in)
-      partyAccum.forEach(({name, seats, color}) => {
-        addParty(name, seats, color);
-      });
+      const partyAccum = new Map();
+      function collect(party, path = [], parentImportKey = null) {
+        const keyPath = [...path, party.name.toLowerCase().replace(/\s+/g, '')];
+        const importKey = JSON.stringify(keyPath);
+        const childSeats = party.children.reduce((sum, child) => sum + child.seats, 0);
+        // The parent number is inclusive. If Wikipedia's breakdown is
+        // inconsistent, keep the parent total rather than inflating the chamber.
+        const hasBreakdown = childSeats > 0 && childSeats <= party.seats;
+        const seats = party.seats - (hasBreakdown ? childSeats : 0);
+        const existing = partyAccum.get(importKey);
+        if (existing) {
+          if (hasBreakdown || existing.groupSeats) {
+            existing.groupSeats = (existing.groupSeats || existing.seats) + party.seats;
+          }
+          existing.seats += seats;
+          existing.color ||= party.color;
+        } else {
+          partyAccum.set(importKey, {
+            name: party.name, seats, color: party.color, importKey, parentImportKey,
+            groupSeats: hasBreakdown ? party.seats : 0,
+          });
+        }
+        if (hasBreakdown) party.children.forEach(child => collect(child, keyPath, importKey));
+      }
+      roots.forEach(party => collect(party));
+      for (const { name, seats, color, ...hierarchy } of partyAccum.values()) {
+        addParty(name, seats, color, hierarchy);
+      }
 
       // FALLBACK: plain text splitting for infoboxes with semicolon/newline structure
-      if (parsed === 0) {
+      if (entries.size === 0) {
         const clone = tdEl.cloneNode(true);
         clone.querySelectorAll('style, script, sup, link').forEach(e => e.remove());
         const text = clone.textContent.trim();
@@ -5758,8 +5775,22 @@
 
     // Clean up internal tracking field before returning
     results.forEach(r => delete r._randomColor);
-    results.sort((a,b) => b.seats - a.seats);
-    return results;
+    results.sort((a, b) => (b.groupSeats || b.seats) - (a.groupSeats || a.seats));
+    const byParent = new Map();
+    for (const party of results) {
+      const parent = party.parentImportKey || null;
+      if (!byParent.has(parent)) byParent.set(parent, []);
+      byParent.get(parent).push(party);
+    }
+    const ordered = [];
+    function appendGroup(parent) {
+      for (const party of byParent.get(parent) || []) {
+        ordered.push(party);
+        if (party.groupSeats) appendGroup(party.importKey);
+      }
+    }
+    appendGroup(null);
+    return ordered;
   }
 
   function cleanWikiText(text) {
@@ -6184,15 +6215,18 @@
       note.textContent = meta;
       container.appendChild(note);
     }
+    const byImportKey = new Map(list.map(p => [p.importKey, p]));
     list.forEach(p => {
       const el = document.createElement('div');
       el.className = 'wiki-preview-item';
+      const parent = p.parentImportKey ? byImportKey.get(p.parentImportKey) : null;
+      const name = parent ? `${p.name} (${parent.name})` : p.name;
       const seatText = Number.isFinite(p.pollPct)
         ? `${p.seats} seats · ${p.pollPct.toFixed(1)}%`
-        : `${p.seats} seats`;
+        : p.groupSeats ? `${p.seats} seats · ${p.groupSeats} incl. caucuses` : `${p.seats} seats`;
       el.innerHTML = `
         <span class="wiki-swatch" style="background:${wikiEscape(p.color)}"></span>
-        <span class="wiki-preview-name">${wikiEscape(p.name)}</span>
+        <span class="wiki-preview-name">${wikiEscape(name)}</span>
         <span class="wiki-preview-seats">${wikiEscape(seatText)}</span>`;
       container.appendChild(el);
     });
@@ -6203,11 +6237,14 @@
     btn.addEventListener('click', () => {
       capturePollSnapshot(meta || 'Imported poll', list);
       // Replace current party list
-      parties = list.map(p => ({
-        id: 'p' + (idCounter++),
+      const ids = list.map(() => 'p' + (idCounter++));
+      const idsByImportKey = new Map(list.map((p, i) => [p.importKey, ids[i]]));
+      parties = list.map((p, i) => ({
+        id: ids[i],
         name: p.name,
         seats: p.seats,
         color: p.color || randomPartyColor(),
+        ...(p.parentImportKey ? { parentId: idsByImportKey.get(p.parentImportKey) } : {}),
         pollPct: Number.isFinite(p.pollPct) ? p.pollPct : undefined,
         westminsterRole: 'auto',
         ideology: inferIdeologyKey(p),
