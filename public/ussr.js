@@ -200,7 +200,10 @@
   $('allianceList').onclick = e => { const b = e.target.closest('button[data-act]'); if (b) openAllyDlg(b.closest('.alli').dataset.id); };
 
   function schedule() { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; update(); }); }
+  // a default slot that has been renamed is a different party: it must not inherit the old party's local vote memory or ideology weighting
+  function freshenSlots() { state.parties.forEach(p => { if (p.custom || p.fresh) return; const t = TABLE.find(x => x.id === p.id); if (t && p.name !== t.name) { p.fresh = true; p.basePos = t.pos.slice(); } }); }
   function syncGlobals() {
+    freshenSlots();
     U.globals = U.globals.filter(g => !g.ruId || state.parties.some(x => x.id === g.ruId));
     U.globals.forEach(g => { if (!g.ruId) return; const q = state.parties.find(x => x.id === g.ruId); g.name = q.name; g.short = q.short; g.color = q.color; g.pos = q.pos.slice(); });
     const ids = new Set(U.globals.filter(g => !g.ruId).map(g => g.id));
