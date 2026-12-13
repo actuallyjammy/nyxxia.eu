@@ -210,6 +210,7 @@
     if (added) { renderShares(); }
   }
   function update() {
+    if ($('spread') && document.activeElement !== $('spread')) $('spread').value = state.spread ?? 2.5; $('v_spread').textContent = (state.spread ?? 2.5).toFixed(1) + '×';
     syncGlobals(); res = E.run(base, state); computeUnion(); save(); syncDials(); syncShares();
     renderModes(); renderTop(); renderSeatTable(); recolor(); renderAlliances(); renderRegions(); renderPartyCards(); repTable();
     if (sel != null) renderSheet(); else if (selRep) { if (selBlock != null) refreshBlock(); else refreshRep(selRep); }
@@ -245,6 +246,7 @@
       $('partyDlg').close(); renderGlobals(); schedule(); };
     $('partyDlg').showModal(); $('pf_name').focus();
   }
+  $('spread').oninput = () => { state.spread = +$('spread').value; schedule(); };
   $('modes').onclick = e => { const b = e.target.closest('button'); if (!b || b.dataset.k === U.mode) return; U.mode = b.dataset.k; U.over = {}; schedule(); };
   /* ---------- all-union computation ---------- */
   const d2 = (a, b) => a.reduce((s, v, i) => s + (v - b[i]) ** 2, 0);
@@ -264,7 +266,8 @@
      party intercepts are solved so the weighted block average equals the target list share. Only used once edited. */
   const CAPRE = /^(Tashkent \(|Astana|Almaty \(|Shymkent|Dushanbe|Ashgabat|Chuy \+ Bishkek|Yerevan|Riga|Tallinn|Baku|#\d+ м\.Київ|Chișinău)/, CAPOFF = [8, -10, -8, 0];
   /* FPTP in the other republics: plurality of the block vote, with optional joint candidates (alliances) that pool their members' voters */
-  function resolveBlocks(rep, blocks, e) {
+  const gauss = str => { let h = 1779033703 ^ str.length; for (let i = 0; i < str.length; i++) { h = Math.imul(h ^ str.charCodeAt(i), 3432918353); h = (h << 13) | (h >>> 19); } let a = h >>> 0; const nx = () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return (((t ^ (t >>> 14)) >>> 0) + 1) / 4294967297; }; return Math.sqrt(-2 * Math.log(nx())) * Math.cos(2 * Math.PI * nx()); };
+  function resolveBlocks(rep, blocks, e, edited) {
     const als = (e && e.alliances) || [], WS = 4.9;
     blocks.forEach(b => {
       const used = new Set(), act = [];
@@ -275,9 +278,10 @@
         let v = 0; A.members.forEach(m => { v += b.L[m] * clamp(1 - (state.allyLoss ?? 0.8) * Math.sqrt(E.dist2(posOf(rep, m), cen) / WS), 0.6, 1); });
         const lead = A.lead && A.members.includes(A.lead) ? A.lead : A.members.reduce((x, m) => b.L[m] > b.L[x] ? m : x, A.members[0]);
         cands.push({ key: A.id, members: A.members.slice(), v, lead, alliance: A.id }); });
+      const nz = edited ? (state.noise ?? 0.1) * 1.5 : 0; cands.forEach(c => { c.raw = c.v; c.v *= Math.exp(nz * gauss(rep + '|' + b.id + '|' + (c.alliance ? c.members.join('+') : c.key))); });
       cands.sort((x, y) => y.v - x.v); const cs = cands.reduce((a, c) => a + c.v, 0) || 1; cands.forEach(c => { c.p = c.v / cs; });
       b.cands = cands; b.joint = null; b.active = act.map(A => A.id);
-      if (cands[0]) { b.win = cands[0].lead; b.margin = cands[0].v / tot; b.gap = cands[0].p - (cands[1] ? cands[1].p : 0); if (cands[0].alliance) b.joint = cands[0].alliance; }
+      if (cands[0]) { b.win = cands[0].lead; b.margin = cands[0].raw / tot; b.gap = cands[0].p - (cands[1] ? cands[1].p : 0); if (cands[0].alliance) b.joint = cands[0].alliance; }
     });
   }
   function modelRep(rep, blocks, nt, tv, v, e) {
@@ -292,7 +296,12 @@
     const ideal = v0.map(row => { const o = [0, 0, 0, 0]; let sum = 0; baseKeys.forEach((k, i) => { sum += row[i]; for (let a = 0; a < 4; a++) o[a] += row[i] * pos[i][a]; }); return o.map(x => sum ? x / sum : 50); });
     // capitals lean more liberal / outward-looking (my assumption, only used where the published data has no regional breakdown); per-block overrides win
     const tops = blocks.map(b => Math.max(...Object.values(b.L))), uniform = Math.max(...tops) - Math.min(...tops) < 0.02;
-    blocks.forEach((b, d) => { b.capital = CAPRE.test((b.units || [''])[0]); if (uniform && b.capital) ideal[d] = ideal[d].map((x, a) => clamp(x + CAPOFF[a], 0, 100)); const o = e.bpos && e.bpos[b.id]; if (o) ideal[d] = o.slice(); b.ideal = ideal[d].slice(); });
+    blocks.forEach((b, d) => { b.capital = CAPRE.test((b.units || [''])[0]); if (uniform && b.capital) ideal[d] = ideal[d].map((x, a) => clamp(x + CAPOFF[a], 0, 100)); });
+    // real blocks differ ideologically more than their party votes show: rescale the spread of block ideologies around the republic average
+    // so it reaches about 6 points per notch of the "local ideology spread" dial (gain capped at 4x so tiny differences are not blown up)
+    const sp = state.spread ?? 2.5, bwt = blocks.reduce((a, b) => a + b.w, 0) || 1;
+    for (let a = 0; a < 4; a++) { const mean = ideal.reduce((x, id, d) => x + id[a] * blocks[d].w, 0) / bwt, sd = Math.sqrt(ideal.reduce((x, id, d) => x + blocks[d].w * (id[a] - mean) ** 2, 0) / bwt), g = sd > 0.2 ? Math.min(4, Math.max(1, 6 * sp / sd)) : 1; ideal.forEach((id, d) => { id[a] = clamp(mean + g * (id[a] - mean), 0, 100); }); }
+    blocks.forEach((b, d) => { const o = e.bpos && e.bpos[b.id]; if (o) ideal[d] = o.slice(); b.ideal = ideal[d].slice(); });
     const dd = blocks.map((_, d) => keys.map((k, i) => lam * E.dist2(ideal[d], pos[i])));
     const mem = blocks.map((_, d) => keys.map((k, i) => (n0[k] > 0 && v0[d][i] > 0 && kappa ? kappa * Math.log(v0[d][i] / n0[k]) : 0)));
     const bw = blocks.map(b => b.w), bs = bw.reduce((a, x) => a + x, 0) || 1, b = target.map(t => t > 0 ? Math.log(t) : -Infinity), sh = blocks.map(() => new Array(N).fill(0));
@@ -324,7 +333,7 @@
       const edited = U.globals.length > 0 || !!(e && ((e.shares) || (e.custom && e.custom.length) || (e.pos && Object.keys(e.pos).length) || (e.bpos && Object.keys(e.bpos).length)));
       let tv0 = Object.values(nt).reduce((a, x) => a + x, 0) || 1;
       if (edited) { modelRep(rep, blocks, nt, tv0, v, e || {}); nt = {}; blocks.forEach(b => { for (const k in b.L) nt[k] = (nt[k] || 0) + b.w * b.L[k]; }); }
-      resolveBlocks(rep, blocks, e);
+      resolveBlocks(rep, blocks, e, edited);
       const keys = Object.keys(nt), tv = keys.reduce((a, k) => a + nt[k], 0) || 1;
       const lv = keys.map(k => (NOWIN.test(k) || ISIND.test(k) || nt[k] / tv * 100 < thr) ? 0 : nt[k]);
       const ls = lv.some(x => x > 0) ? E.hare(lv, LS_[rep]) : keys.map(() => 0);
@@ -562,7 +571,7 @@
     const cName = c => c.alliance ? ((((ED(rep) || {}).alliances || []).find(A => A.id === c.alliance) || {}).name || 'Alliance') : pname(rep, c.key), cCol = c => pcolor(rep, c.lead);
     const dots = L.slice(0, 8).map(([k]) => k), plot = AX.map((a, i) => `<div class="dotplot"><span>${a.label}</span><div class="tr" title="${esc(a.lo)} ↔ ${esc(a.hi)}">${dots.map(k => `<i class="p" style="--c:${pcolor(rep, k)};left:${posOf(rep, k)[i]}%" title="${esc(pname(rep, k))}"></i>`).join('')}<i class="d" style="left:${id_[i].toFixed(0)}%" title="This block: ${id_[i].toFixed(0)}"></i></div></div>`).join('');
     const w = b.win ? b.win : null;
-    return `<div class="winner" style="--c:${w ? pcolor(rep, w) : 'var(--track)'}"><span style="opacity:.85;font-size:12px">Projected winner</span><b>${w ? esc(pname(rep, w)) : 'No candidates'}</b>${b.joint && cands[0] ? esc('Joint candidate of ' + cName(cands[0])) : ''}${w ? ` · wins by ${((b.gap || 0) * 100).toFixed(0)} points` : ''}</div>
+    return `<div class="winner" style="--c:${w ? pcolor(rep, w) : 'var(--track)'}"><span style="opacity:.85;font-size:12px">Projected winner</span><b>${w ? esc(pname(rep, w)) : 'No candidates'}</b>${b.joint && cands[0] ? esc('Joint candidate of ' + cName(cands[0])) : ''}${w ? ` · wins by ${((b.gap || 0) * 100).toFixed(0)} point${Math.round((b.gap || 0) * 100) === 1 ? '' : 's'}` : ''}</div>
       <h3 style="margin:14px 0 4px;font-size:14px">Ideological profile</h3><p class="tag" style="margin:0 0 6px">Bar = this block, dots = party positions (top 8 by vote here).</p>${plot}
       <h3 style="margin:14px 0 6px;font-size:14px">On the ballot</h3>` + cands.map(c => `<div class="hbar" style="--c:${cCol(c)}"><span>${esc(cName(c))}${c.alliance ? ' <span class="tag">joint</span>' : ''}</span><div class="t"><i style="width:${(c.p / (cands[0].p || 1) * 100).toFixed(0)}%"></i></div><span class="num">${(c.p * 100).toFixed(0)}%</span></div>`).join('')
       + `<h3 style="margin:14px 0 6px;font-size:14px">List vote here</h3>` + L.slice(0, 10).map(([k, v]) => `<div class="hbar" style="--c:${pcolor(rep, k)}"><span>${esc(pname(rep, k))}</span><div class="t"><i style="width:${(v / top * 100).toFixed(0)}%"></i></div><span class="num">${(v * 100).toFixed(1)}%</span></div>`).join('');

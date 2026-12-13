@@ -59,6 +59,9 @@
       <label class="dial"><div class="row"><span>List threshold (every republic)</span><b id="v_thr"></b></div>
         <input type="range" id="thr" min="0" max="7" step="0.5" />
         <small>Share of a republic's list vote a party needs to win list seats.</small></label>
+      <label class="dial"><div class="row"><span>Local ideology spread (other republics)</span><b id="v_spread"></b></div>
+        <input type="range" id="spread" min="1" max="5" step="0.1" />
+        <small>How far a block's ideology can sit from its republic's average. Higher = parties find more local strongholds and fewer sweeps. Candidate quality also adds a little random local variation, as in Russia.</small></label>
       <button class="btn" id="reset">Reset everything</button>
     </section>
   </aside>
@@ -136,6 +139,6 @@
 <script src="russia-research-geo.js?v=1"></script>
 <script src="russia-research-data.js?v=1"></script>
 <script src="russia-engine.js?v=1"></script>
-<script src="ussr.js?v=7"></script>
+<script src="ussr.js?v=10"></script>
 </body>
 </html>
