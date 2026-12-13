@@ -6,7 +6,8 @@
    with optional joint candidates (alliances). */
 (function (root) {
   'use strict';
-  const W = [1.0, 0.8, 2.2, 0.9];                 // axis weights in ideological distance
+  const W = [1.0, 0.8, 2.2, 0.9, 0.6];            // axis weights in ideological distance (5th = all-union centre vs republic sovereignty; neutral until parties differ on it)
+  const NAX = W.length, pad = p => (p.length >= NAX ? p : p.concat(Array(NAX - p.length).fill(50)));
   const WSUM = W.reduce((a, b) => a + b, 0);
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const LISTMAP = { 'Я': 'YAB', 'ЕР': 'UR', 'КПРФ': 'KPRF', 'ЛДПР': 'LDPR', 'НЛ': 'NP', 'СР': 'SR', 'ЗЕЛ': 'GA', 'ПП': 'PEN', 'КР': 'CR', 'РОД': 'ROD', 'ППД': 'PDD' };
@@ -19,7 +20,7 @@
     own_yab:     { label: 'Trusted stations, no Yabloko', blurb: 'Trusted stations only, Yabloko only from spoiled ballots' }
   };
 
-  const dist2 = (a, b) => { let d = 0; for (let i = 0; i < W.length; i++) d += W[i] * Math.pow((a[i] - b[i]) / 50, 2); return d; };
+  const dist2 = (a, b) => { let d = 0; for (let i = 0; i < W.length; i++) d += W[i] * Math.pow(((a[i] ?? 50) - (b[i] ?? 50)) / 50, 2); return d; };
 
   function seeded(str) {
     let h = 1779033703 ^ str.length;
@@ -79,6 +80,7 @@
 
   /* ---- the run ---- */
   function run(base, S) {
+    S.parties.forEach(p => { p.pos = pad(p.pos); if (p.basePos) p.basePos = pad(p.basePos); });
     const parties = S.parties, N = parties.length, ids = parties.map(p => p.id), P = Object.fromEntries(parties.map(p => [p.id, p]));
     const idx = Object.fromEntries(ids.map((id, i) => [id, i]));
     const alpha = S.alpha ?? 0.6, lam = (S.lambda ?? 0.45) * (S.ideaLam ?? 1), kappa = S.kappa ?? 1.0;   // without local vote memory, ideology alone has to carry regional differences
@@ -88,11 +90,11 @@
 
     // 1. per-district baseline vote vector v0 and ideological ideal point (from the baseline parties' CURRENT positions)
     const v0 = D.map(d => { const o = {}; base.ids.forEach(i => { o[i] = alpha * d.c[i] + (1 - alpha) * base.n[i]; }); return o; });
-    const ideal = v0.map(v => { const out = [0, 0, 0, 0]; let s = 0; base.ids.forEach(i => { if (!P[i]) return; const ps = P[i].fresh && P[i].basePos ? P[i].basePos : P[i].pos; s += v[i]; for (let a = 0; a < 4; a++) out[a] += v[i] * ps[a]; }); return out.map(x => (s ? x / s : 50)); });
+    const ideal = v0.map((v, d) => { const out = new Array(NAX).fill(0); let s = 0; base.ids.forEach(i => { if (!P[i]) return; const ps = P[i].fresh && P[i].basePos ? P[i].basePos : P[i].pos; s += v[i]; for (let a = 0; a < NAX; a++) out[a] += v[i] * ps[a]; }); const o = out.map(x => (s ? x / s : 50)); o[4] = S.sovOf ? S.sovOf(D[d]) : 50; return o; });
 
     // renamed parties: re-centre the district electorates on the NEW parties. Keep the real regional ordering of the districts (from the original slots)
     // but put their average at the vote-weighted centre of the new parties and scale their spread to how far apart those parties sit.
-    if (S.ideaSpread > 0) for (let a = 0; a < 4; a++) {
+    if (S.ideaSpread > 0) for (let a = 0; a < NAX; a++) {
       const mB = ideal.reduce((x, id) => x + id[a], 0) / ideal.length, sdB = Math.sqrt(ideal.reduce((x, id) => x + (id[a] - mB) ** 2, 0) / ideal.length) || 1;
       const mN = parties.reduce((x, p, k) => x + target[k] * p.pos[a], 0), sdN = Math.sqrt(parties.reduce((x, p, k) => x + target[k] * (p.pos[a] - mN) ** 2, 0));
       ideal.forEach(id => { id[a] = clamp(mN + (id[a] - mB) / sdB * sdN * S.ideaSpread, 0, 100); });
@@ -103,7 +105,10 @@
     const hash = (n, id) => { let h = 2166136261 ^ n; for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619); h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
     const gh = (n, id) => { const u1 = hash(n, id + 'a') || 1e-9, u2 = hash(n, id + 'b'); return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2); };
     const sig = S.localTaste || 0;
-    const mem = D.map((dm, d) => ids.map(id => (P[id].fresh ? sig * gh(dm.n, id) : base.n[id] > 0 && v0[d][id] > 0 && kappa ? kappa * Math.log(v0[d][id] / base.n[id]) : 0)));
+    // a renamed party inherits the regional vote pattern of the ORIGINAL party it is ideologically closest to (not of its slot), at reduced strength
+    const slotPos = id => (P[id].fresh && P[id].basePos ? P[id].basePos : P[id].pos), kfresh = (S.baseline ?? 0.4) * kappa;
+    const heir = {}; parties.forEach(p => { if (!p.fresh) return; let best = null, bd = 1e9; base.ids.forEach(j => { if (!P[j] || base.n[j] <= 0) return; const dj = dist2(p.pos, slotPos(j)); if (dj < bd) { bd = dj; best = j; } }); heir[p.id] = best; });
+    const mem = D.map((dm, d) => ids.map(id => (P[id].fresh ? sig * gh(dm.n, id) + (heir[id] && v0[d][heir[id]] > 0 ? kfresh * Math.log(v0[d][heir[id]] / base.n[heir[id]]) : 0) : base.n[id] > 0 && v0[d][id] > 0 && kappa ? kappa * Math.log(v0[d][id] / base.n[id]) : 0)));
     const b = target.map(t => (t > 0 ? Math.log(t) : -Infinity));
     const shares = D.map(() => new Array(N).fill(0));
     const softmaxAll = () => {
@@ -139,8 +144,8 @@
         else if (s[k] > 0) pool.push({ amount: 0.85 * s[k], pos: p.pos, exclude: [p.id] });
       });
       act.forEach(A => {
-        let tot = 0, cen = [0, 0, 0, 0], bonus = 0;
-        A.members.forEach(m => { const sk = s[idx[m]]; tot += sk; for (let a = 0; a < 4; a++) cen[a] += sk * P[m].pos[a]; bonus += (P[m].fptp.bonus || 0) / A.members.length; });
+        let tot = 0, cen = new Array(NAX).fill(0), bonus = 0;
+        A.members.forEach(m => { const sk = s[idx[m]]; tot += sk; for (let a = 0; a < NAX; a++) cen[a] += sk * P[m].pos[a]; bonus += (P[m].fptp.bonus || 0) / A.members.length; });
         cen = cen.map(x => (tot ? x / tot : 50));
         let votes = 0;
         A.members.forEach(m => { const sk = s[idx[m]]; const ret = clamp(1 - (S.allyLoss ?? 0.8) * Math.sqrt(dist2(P[m].pos, cen) / WSUM), 0.6, 1); votes += sk * ret; const lost = sk * (1 - ret); if (lost > 0) pool.push({ amount: 0.5 * lost, pos: P[m].pos, exclude: A.members }); });

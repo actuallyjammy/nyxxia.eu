@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const LS = 'ussr_lab_v1', LS_OLD = 'ru_lab_v3', THEME = 'ru_theme';
-  const G = window.DUMA_GEO, REAL = window.DUMA_REAL, E = window.RUEngine, AX = window.RU_AXES, TABLE = window.RU_PARTIES;
+  const G = window.DUMA_GEO, REAL = window.DUMA_REAL, E = window.RUEngine, AX = window.RU_AXES.concat([{ id: 'sov', label: 'Centre ↔ sovereignty', lo: 'All-union centre', hi: 'Republic sovereignty' }]), TABLE = window.RU_PARTIES;
   const $ = id => document.getElementById(id);
   // confirm() is silently blocked (returns false at once) inside sandboxed frames such as app previews; treat an instant "no" as "yes" so buttons never look dead
   const ask = m => { const t = performance.now(); let r = false; try { r = window.confirm(m); } catch (e) { return true; } return r || performance.now() - t < 40; };
@@ -108,12 +108,12 @@
   $('addParty').onclick = () => openPartyDlg(null);
   /* saved party set: the alternative cast (names, colours, ideology, vote shares) reusing the 11 default party slots */
   const SET = [
-    ['UR', 'Party of Regions', '#6fa8dc', [40, 73, 74, 35], 22.6], ['KPRF', 'Social Democratic Labour Party', '#e07fcf', [30, 28, 18, 36], 21.4],
-    ['LDPR', 'Communist Party', '#7a2a2a', [4, 75, 60, 55], 12.8], ['NP', 'Christian Democratic Union', '#1a237e', [65, 70, 15, 26], 13.4],
-    ['SR', 'Liberal Democrats', '#eba35a', [45, 21, 8, 25], 13.5], ['YAB', 'Social Patriots', '#5b8c3a', [25, 72, 75, 90], 9.9],
-    ['ROD', 'Abolish the Soviet Union!', '#111111', [62, 65, 5, 70], 3.5], ['CR', 'Free Democratic Party', '#f2e04a', [88, 30, 15, 30], 1.7],
-    ['GA', 'Nationalists for the Union', '#7a5230', [60, 92, 87, 92], 0.7], ['PEN', 'Party of Pensioners', '#9a9a9a', [25, 60, 65, 50], 0],
-    ['PDD', 'Party of Direct Democracy', '#c0a060', [50, 40, 50, 75], 0.5]
+    ['UR', 'Party of Regions', '#6fa8dc', [40, 73, 74, 35, 35], 22.6], ['KPRF', 'Social Democratic Labour Party', '#e07fcf', [30, 28, 18, 36, 45], 21.4],
+    ['LDPR', 'Communist Party', '#7a2a2a', [4, 75, 60, 55, 20], 12.8], ['NP', 'Christian Democratic Union', '#1a237e', [65, 70, 15, 26, 65], 13.4],
+    ['SR', 'Liberal Democrats', '#eba35a', [45, 21, 8, 25, 60], 13.5], ['YAB', 'Social Patriots', '#5b8c3a', [25, 72, 75, 90, 25], 9.9],
+    ['ROD', 'Abolish the Soviet Union!', '#111111', [62, 65, 5, 70, 95], 3.5], ['CR', 'Free Democratic Party', '#f2e04a', [88, 30, 15, 30, 70], 1.7],
+    ['GA', 'Nationalists for the Union', '#7a5230', [60, 92, 87, 92, 20], 0.7], ['PEN', 'Party of Pensioners', '#9a9a9a', [25, 60, 65, 50, 40], 0],
+    ['PDD', 'Party of Direct Democracy', '#c0a060', [50, 40, 50, 75, 80], 0.5]
   ];
   $('loadSet').onclick = () => {
     if (!ask('Replace the current parties (and alliances) with the "Party of Regions" set?')) return;
@@ -131,7 +131,7 @@
 
   /* ---------- dialogs ---------- */
   function openPartyDlg(id) {
-    const p = id ? P(id) : { id: null, name: '', short: '', color: PALETTE[state.parties.filter(x => x.custom).length % PALETTE.length], pos: [50, 50, 50, 50], share: 5, fptp: { run: 'all', bonus: 0, districts: [] }, custom: true };
+    const p = id ? P(id) : { id: null, name: '', short: '', color: PALETTE[state.parties.filter(x => x.custom).length % PALETTE.length], pos: [50, 50, 50, 50, 50], share: 5, fptp: { run: 'all', bonus: 0, districts: [] }, custom: true };
     const f = $('partyForm');
     f.innerHTML = `<h2>${id ? 'Edit party' : 'New party'}</h2>
       <div class="row2"><label class="field"><span>Name</span><input type="text" id="pf_name" maxlength="40" value="${esc(p.name)}" placeholder="e.g. Liberal Alliance" required></label>
@@ -214,7 +214,7 @@
   }
   function update() {
     if ($('spread') && document.activeElement !== $('spread')) $('spread').value = state.spread ?? 2.5; $('v_spread').textContent = (state.spread ?? 2.5).toFixed(1) + '×';
-    syncGlobals(); { const fr = state.parties.some(p => p.fresh), sp = state.spread ?? 2.5; state.localTaste = sp * 0.1; state.ideaSpread = fr ? sp / 2.5 : 0; state.ideaLam = fr ? 2 : 1; }
+    syncGlobals(); state.sovOf = sovRu; { const fr = state.parties.some(p => p.fresh), sp = state.spread ?? 2.5; state.localTaste = sp * 0.1; state.ideaSpread = fr ? sp / 2.5 : 0; state.ideaLam = fr ? 2 : 1; }
     /* renamed slots: ideology (stretched across districts) carries most of the local variation, random taste only a little */
     res = E.run(base, state); computeUnion(); save(); syncDials(); syncShares();
     renderModes(); renderTop(); renderSeatTable(); recolor(); renderAlliances(); renderRegions(); renderPartyCards(); repTable();
@@ -237,7 +237,7 @@
   };
   $('repl').onchange = () => { U.replaceNative = $('repl').checked; Object.values(U.edits).forEach(e => { delete e.shares; }); schedule(); };
   function openGlobalDlg(id) {
-    const g = id ? U.globals.find(x => x.id === id) : { name: '', short: '', color: PALETTE[U.globals.length % PALETTE.length], pos: [50, 50, 50, 50], share: 5 }, f = $('partyForm');
+    const g = id ? U.globals.find(x => x.id === id) : { name: '', short: '', color: PALETTE[U.globals.length % PALETTE.length], pos: [50, 50, 50, 50, 50], share: 5 }, f = $('partyForm');
     f.innerHTML = `<h2>${id ? 'Edit global party' : 'New global party'}</h2><p class="hint" style="margin-top:0">One party that runs in Russia and in every other republic, with the same ideology everywhere. It starts with the same list share in each; change a republic's share afterwards in its own panel.</p>
       <div class="row2"><label class="field"><span>Name</span><input type="text" id="pf_name" maxlength="40" value="${esc(g.name)}" required></label><label class="field"><span>Short label</span><input type="text" id="pf_short" maxlength="5" value="${esc(g.short)}"></label></div>
       <div class="row2"><label class="field"><span>Colour</span><input type="color" id="pf_color" value="${g.color}"></label><label class="field"><span>Starting list vote (%)</span><input type="number" id="pf_share" min="0" max="60" step="0.1" value="${(+g.share).toFixed(1)}"></label></div>
@@ -254,22 +254,30 @@
   $('spread').oninput = () => { state.spread = +$('spread').value; schedule(); };
   $('modes').onclick = e => { const b = e.target.closest('button'); if (!b || b.dataset.k === U.mode) return; U.mode = b.dataset.k; U.over = {}; schedule(); };
   /* ---------- all-union computation ---------- */
-  const d2 = (a, b) => a.reduce((s, v, i) => s + (v - b[i]) ** 2, 0);
+  const d2 = (a, b) => b.reduce((s, v, i) => s + ((a[i] ?? 50) - v) ** 2, 0);
   function campOf(key, pos) {
     if (ISIND.test(key)) return 'ind';
-    let best = 'reg', bd = 1e12; CAMPS.forEach(c => { if (!c.p) return; const d = d2(pos || [50, 50, 50, 50], c.p); if (d < bd) { bd = d; best = c.id; } }); return best;
+    let best = 'reg', bd = 1e12; CAMPS.forEach(c => { if (!c.p) return; const d = d2(pos || [50, 50, 50, 50, 50], c.p); if (d < bd) { bd = d; best = c.id; } }); return best;
   }
   const ppos = (rep, key) => (IDEO.parties[rep] && IDEO.parties[rep][key]) || null;
   const ED = rep => U.edits[rep];
   const isGlobal = key => U.globals.some(g => g.id === key);
   const customOf = (rep, key) => { const g = U.globals.find(x => x.id === key); if (g) return g; const e = ED(rep); return e && (e.custom || []).find(c => c.id === key); };
-  const posOf = (rep, key) => { const e = ED(rep), c = customOf(rep, key); if (c) return c.pos; if (e && e.pos && e.pos[key]) return e.pos[key]; const p = ppos(rep, key); return p ? p.pos : [50, 50, 50, 50]; };
+
+  /* ---------- 5th axis: all-union centre (0) <-> republic sovereignty (100) -- my own regional estimates, not data ---------- */
+  const REP_SOV = { EST: 92, LVA: 92, LTU: 94, GEO: 88, ARM: 80, MDA: 75, AZE: 68, UKR: 55, UZB: 55, KAZ: 48, TJK: 55, TKM: 62, KGZ: 58, BLR: 45 };
+  const UKR_SOV = [[/Львів|Івано-Франків|Терноп/, 90], [/Волин|Рівн|Закарпат|Чернівец/, 80], [/Київ$|м\.Київ/, 70], [/Донец|Луган|Крим|Севастоп/, 25], [/Дніпро|Запоріж|Миколаїв|Одес|Харків|Херсон/, 40]];
+  const RU_SOV = [[/Татарстан/, 85], [/Саха|Якут/, 80], [/Тыва|Тува/, 75], [/Башкортостан/, 70], [/Чечен|Дагестан|Ингуш|Кабардин|Карачаев|Осети/, 62], [/Республика|автономн/, 66], [/Москва$|Город Москва/, 22], [/Санкт-Петербург/, 40], [/Калининград/, 50], [/Приморск|Хабаровск|Сахалин|Камчат|Магадан|Забайкал|Амурск|Иркутск|Новосибирск|Красноярск/, 52], [/Краснодар|Ставрополь|Ростов|Волгоград/, 35]];
+  const sovBlock = (rep, b) => { const t = (b.units || []).join(' '); if (rep === 'UKR') { for (const [re, v] of UKR_SOV) if (re.test(t)) return v; return 62; } return REP_SOV[rep] ?? 50; };
+  const sovRu = d => { const t = (d.region || '') + ' ' + (d.name || ''); for (const [re, v] of RU_SOV) if (re.test(t)) return v; return 40; };
+  const pd5 = p => (p.length >= 5 ? p : p.concat(Array(5 - p.length).fill(50)));
+  const posOf = (rep, key) => { const e = ED(rep), c = customOf(rep, key); if (c) return pd5(c.pos); if (e && e.pos && e.pos[key]) return pd5(e.pos[key]); const p = ppos(rep, key); return p ? pd5(p.pos) : [50, 50, 50, 50, 50]; };
   const pname = (rep, key) => { const c = customOf(rep, key); if (c) return c.name; const p = ppos(rep, key); return p ? p.name : key; };
   const pcamp = (rep, key) => campOf(key, posOf(rep, key));
   /* Generic republic model: same idea as the Russian engine. Blocks start from their data; each party's vote responds to
      ideological closeness to the block (ideal point = vote-weighted party positions) and keeps some local memory;
      party intercepts are solved so the weighted block average equals the target list share. Only used once edited. */
-  const CAPRE = /^(Tashkent \(|Astana|Almaty \(|Shymkent|Dushanbe|Ashgabat|Chuy \+ Bishkek|Yerevan|Riga|Tallinn|Baku|#\d+ м\.Київ|Chișinău)/, CAPOFF = [8, -10, -8, 0];
+  const CAPRE = /^(Tashkent \(|Astana|Almaty \(|Shymkent|Dushanbe|Ashgabat|Chuy \+ Bishkek|Yerevan|Riga|Tallinn|Baku|#\d+ м\.Київ|Chișinău)/, CAPOFF = [8, -10, -8, 0, 0];
   /* FPTP in the other republics: plurality of the block vote, with optional joint candidates (alliances) that pool their members' voters */
   const gauss = str => { let h = 1779033703 ^ str.length; for (let i = 0; i < str.length; i++) { h = Math.imul(h ^ str.charCodeAt(i), 3432918353); h = (h << 13) | (h >>> 19); } let a = h >>> 0; const nx = () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return (((t ^ (t >>> 14)) >>> 0) + 1) / 4294967297; }; return Math.sqrt(-2 * Math.log(nx())) * Math.cos(2 * Math.PI * nx()); };
   function resolveBlocks(rep, blocks, e, edited) {
@@ -279,7 +287,7 @@
       als.forEach(A => { if ((A.exclude || []).includes(b.id) || A.members.some(m => !(m in b.L) || used.has(m))) return; A.members.forEach(m => used.add(m)); act.push(A); });
       const cands = [], tot = Object.values(b.L).reduce((a, x) => a + x, 0) || 1;
       for (const k in b.L) { if (NOWIN.test(k) || used.has(k)) continue; cands.push({ key: k, members: [k], v: b.L[k], lead: k }); }
-      act.forEach(A => { let t = 0, cen = [0, 0, 0, 0]; A.members.forEach(m => { const ps = posOf(rep, m); t += b.L[m]; for (let a = 0; a < 4; a++) cen[a] += b.L[m] * ps[a]; }); cen = cen.map(x => t ? x / t : 50);
+      act.forEach(A => { let t = 0, cen = [0, 0, 0, 0, 0]; A.members.forEach(m => { const ps = posOf(rep, m); t += b.L[m]; for (let a = 0; a < 5; a++) cen[a] += b.L[m] * ps[a]; }); cen = cen.map(x => t ? x / t : 50);
         let v = 0; A.members.forEach(m => { v += b.L[m] * clamp(1 - (state.allyLoss ?? 0.8) * Math.sqrt(E.dist2(posOf(rep, m), cen) / WS), 0.6, 1); });
         const lead = A.lead && A.members.includes(A.lead) ? A.lead : A.members.reduce((x, m) => b.L[m] > b.L[x] ? m : x, A.members[0]);
         cands.push({ key: A.id, members: A.members.slice(), v, lead, alliance: A.id }); });
@@ -298,15 +306,15 @@
     else { const f = cs > 0.6 ? 0.6 / cs : 1; target = keys.map(k => customOf(rep, k) ? customOf(rep, k).share / 100 * f : (n0[k] || 0) * (1 - Math.min(cs, 0.6))); }
     const alpha = state.alpha ?? 0.6, lam = state.lambda ?? 0.6, kappa = state.kappa ?? 1.6, pos = keys.map(k => posOf(rep, k));
     const v0 = blocks.map(b => keys.map(k => alpha * (b.L[k] || 0) + (1 - alpha) * (n0[k] || 0)));
-    const ideal = v0.map(row => { const o = [0, 0, 0, 0]; let sum = 0; baseKeys.forEach((k, i) => { sum += row[i]; for (let a = 0; a < 4; a++) o[a] += row[i] * pos[i][a]; }); return o.map(x => sum ? x / sum : 50); });
+    const ideal = v0.map((row, d) => { const o = [0, 0, 0, 0, 0]; let sum = 0; baseKeys.forEach((k, i) => { sum += row[i]; for (let a = 0; a < 4; a++) o[a] += row[i] * pos[i][a]; }); const r = o.map(x => sum ? x / sum : 50); r[4] = sovBlock(rep, blocks[d]); return r; });
     // capitals lean more liberal / outward-looking (my assumption, only used where the published data has no regional breakdown); per-block overrides win
     const tops = blocks.map(b => Math.max(...Object.values(b.L))), uniform = Math.max(...tops) - Math.min(...tops) < 0.02;
     blocks.forEach((b, d) => { b.capital = CAPRE.test((b.units || [''])[0]); if (uniform && b.capital) ideal[d] = ideal[d].map((x, a) => clamp(x + CAPOFF[a], 0, 100)); });
     // real blocks differ ideologically more than their party votes show: rescale the spread of block ideologies around the republic average
     // so it reaches about 6 points per notch of the "local ideology spread" dial (gain capped at 4x so tiny differences are not blown up)
     const sp = state.spread ?? 2.5, bwt = blocks.reduce((a, b) => a + b.w, 0) || 1;
-    for (let a = 0; a < 4; a++) { const mean = ideal.reduce((x, id, d) => x + id[a] * blocks[d].w, 0) / bwt, sd = Math.sqrt(ideal.reduce((x, id, d) => x + blocks[d].w * (id[a] - mean) ** 2, 0) / bwt), g = sd > 0.2 ? Math.min(4, Math.max(1, 6 * sp / sd)) : 1; ideal.forEach((id, d) => { id[a] = clamp(mean + g * (id[a] - mean), 0, 100); }); }
-    blocks.forEach((b, d) => { const o = e.bpos && e.bpos[b.id]; if (o) ideal[d] = o.slice(); b.ideal = ideal[d].slice(); });
+    for (let a = 0; a < 5; a++) { const mean = ideal.reduce((x, id, d) => x + id[a] * blocks[d].w, 0) / bwt, sd = Math.sqrt(ideal.reduce((x, id, d) => x + blocks[d].w * (id[a] - mean) ** 2, 0) / bwt), g = sd > 0.2 ? Math.min(4, Math.max(1, 6 * sp / sd)) : 1; ideal.forEach((id, d) => { id[a] = clamp(mean + g * (id[a] - mean), 0, 100); }); }
+    blocks.forEach((b, d) => { const o = e.bpos && e.bpos[b.id]; if (o) ideal[d] = o.concat(ideal[d].slice(o.length)); b.ideal = ideal[d].slice(); });
     const dd = blocks.map((_, d) => keys.map((k, i) => lam * E.dist2(ideal[d], pos[i])));
     const mem = blocks.map((_, d) => keys.map((k, i) => (n0[k] > 0 && v0[d][i] > 0 && kappa ? kappa * Math.log(v0[d][i] / n0[k]) : 0)));
     const bw = blocks.map(b => b.w), bs = bw.reduce((a, x) => a + x, 0) || 1, b = target.map(t => t > 0 ? Math.log(t) : -Infinity), sh = blocks.map(() => new Array(N).fill(0));
@@ -360,7 +368,7 @@
   const campOfBlock = (Q, w) => w ? pcamp(Q.rep, w) : 'vac';
   const mapCamp = camps => { const c = {}; camps.forEach(k => { c[k] = (c[k] || 0) + 1; }); return Object.entries(c).sort((a, b) => b[1] - a[1])[0][0]; };
 
-  const scoreOf = (rep, id) => { const pos = rep === 'Russia' ? ((state.parties.find(x => x.id === id) || {}).pos || [50, 50, 50, 50]) : posOf(rep, id); return (pos[0] + pos[1]) / 2; };
+  const scoreOf = (rep, id) => { const pos = rep === 'Russia' ? ((state.parties.find(x => x.id === id) || {}).pos || [50, 50, 50, 50, 50]) : posOf(rep, id); return (pos[0] + pos[1]) / 2; };
   function pcolor(rep, id) {
     if (rep === 'Russia') { const q = state.parties.find(x => x.id === id); return q ? q.color : '#888'; }
     const g = U.globals.find(x => x.id === id); if (g) return g.color;
@@ -570,7 +578,7 @@
   }
   function refreshRep(rep) { const o = $('repOut'); if (o && $('sheet').classList.contains('open')) { const ra = $('repAlly'); if (ra) ra.innerHTML = allyHtml(rep); o.innerHTML = repOutHtml(rep); o.querySelectorAll('tr.brow').forEach(tr => { tr.onclick = () => openBlock(rep, +tr.dataset.b); }); } }
   /* ---------- block sheet: a block's ideological profile decides how it votes for any party ---------- */
-  function idealOf(rep, b) { if (b.ideal) return b.ideal; const o = [0, 0, 0, 0]; let t = 0; for (const k in b.L) { if (customOf(rep, k)) continue; const ps = posOf(rep, k); t += b.L[k]; for (let a = 0; a < 4; a++) o[a] += b.L[k] * ps[a]; } return o.map(x => t ? x / t : 50); }
+  function idealOf(rep, b) { if (b.ideal) return b.ideal; const o = [0, 0, 0, 0, 0]; let t = 0; for (const k in b.L) { if (customOf(rep, k)) continue; const ps = posOf(rep, k); t += b.L[k]; for (let a = 0; a < 5; a++) o[a] += b.L[k] * ps[a]; } return o.map(x => t ? x / t : 50); }
   function blockOutHtml(rep, id) {
     const Q = out.reps[rep], b = Q.blocks.find(x => x.id === id); if (!b) return '';
     const L = Object.entries(b.L).sort((a, c) => c[1] - a[1]).filter(x => x[1] > 0.004), top = L[0] ? L[0][1] : 1, id_ = idealOf(rep, b), cands = (b.cands || []).filter(c => c.p > 0.001).slice(0, 10);
@@ -662,7 +670,7 @@
   }
   function openRepParty(rep, key) {
     const Q = out.reps[rep], cu = key ? customOf(rep, key) : null, ex = key ? Q.parties[key] : null;
-    const name = cu ? cu.name : ex ? ex.name : '', pos = key ? posOf(rep, key).slice() : [50, 50, 50, 50], share = ex ? ex.share * 100 : 5;
+    const name = cu ? cu.name : ex ? ex.name : '', pos = key ? posOf(rep, key).slice() : [50, 50, 50, 50, 50], share = ex ? ex.share * 100 : 5;
     const f = $('partyForm');
     f.innerHTML = `<h2>${key ? 'Edit party' : 'New party'} <small>· ${esc(Q.name)}</small></h2>
       <label class="field"><span>Name</span><input type="text" id="pf_name" maxlength="40" value="${esc(name)}" ${key && !cu ? 'readonly' : ''} placeholder="e.g. Liberal Alliance" required></label>
