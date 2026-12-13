@@ -6,7 +6,7 @@
 <title>Russia Duma election lab</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="russia.css?v=3" />
+<link rel="stylesheet" href="russia.css?v=4" />
 </head>
 <body>
 <header class="topbar">
@@ -19,30 +19,33 @@
 <div class="shell">
   <aside class="rail" aria-label="Controls">
     <section class="card">
-      <h2>Scenario</h2>
-      <div class="seg" id="presets" style="margin-top:10px"></div>
-      <p class="note" id="presetNote"></p>
+      <h2>Starting point</h2>
+      <p class="note" style="margin:4px 0 10px">Estimated untampered result. Sets the list vote and how each district votes.</p>
+      <div class="seg" id="presets"></div>
     </section>
     <section class="card">
-      <div class="head"><h2>List vote</h2><small id="shareTotal"></small></div>
+      <div class="head"><h2>Parties</h2><small id="shareTotal"></small></div>
       <div id="shares"></div>
+      <button class="btn wide" id="addParty">＋ Add a party</button>
     </section>
     <section class="card">
       <h2>Model dials</h2>
       <div style="height:10px"></div>
-      <label class="dial"><div class="row"><span>Administrative resource</span><b id="v_managed"></b></div>
-        <input type="range" id="managed" min="0" max="1" step="0.05" />
-        <small>0 = untampered. 1 = official-style: UR inflated in machine regions, turnout up there.</small></label>
-      <label class="dial"><div class="row"><span>UR district incumbency</span><b id="v_inc"></b></div>
+      <label class="dial"><div class="row"><span>Ideology strength</span><b id="v_lambda"></b></div>
+        <input type="range" id="lambda" min="0" max="1.5" step="0.05" />
+        <small>How strongly voters pick the party closest to them. Higher spreads new parties more unevenly.</small></label>
+      <label class="dial"><div class="row"><span>Local memory</span><b id="v_kappa"></b></div>
+        <input type="range" id="kappa" min="0" max="2.5" step="0.1" />
+        <small>How closely each district keeps its estimated real vote pattern for existing parties.</small></label>
+      <label class="dial"><div class="row"><span>UR candidate strength</span><b id="v_inc"></b></div>
         <input type="range" id="inc" min="-1" max="1.5" step="0.05" />
-        <small>Extra strength of the UR candidate beyond its list vote. Negative = UR candidates underperform.</small></label>
-      <label class="dial"><div class="row"><span>Tactical opposition voting</span><b id="v_tact"></b></div>
+        <small>Extra weight of the UR candidate beyond its list vote. Negative = underperforms.</small></label>
+      <label class="dial"><div class="row"><span>Tactical anti-UR voting</span><b id="v_tact"></b></div>
         <input type="range" id="tact" min="0" max="1" step="0.05" />
-        <small>0 = split opposition. 1 = everyone backs the strongest non-UR candidate.</small></label>
+        <small>0 = opposition splits. 1 = all back the strongest non-UR candidate.</small></label>
       <label class="dial"><div class="row"><span>List threshold</span><b id="v_thr"></b></div>
         <input type="range" id="thr" min="0" max="7" step="0.5" /></label>
-      <label class="check"><input type="checkbox" id="annex" /> <span>Include the four annexed Ukrainian regions (results there are unverifiable)</span></label>
-      <div style="margin-top:12px;display:flex;gap:8px"><button class="btn" id="reset">Reset to preset</button></div>
+      <button class="btn" id="reset">Reset everything</button>
     </section>
   </aside>
 
@@ -59,40 +62,56 @@
       </div>
     </section>
 
-    <section class="card sec" id="districts">
-      <div class="head"><h2>225 districts</h2><small>Colour is the first-past-the-post winner. Click a tile to inspect it. Click a party in the table to focus it.</small></div>
-      <div id="distGrid"></div>
+    <section class="card sec" id="alliances">
+      <div class="head"><h2>Electoral alliances</h2><button class="btn" id="addAlliance">＋ New alliance</button></div>
+      <p class="note" style="margin:0 0 10px">Allied parties run one joint candidate in the FPTP districts. Their voters follow the joint candidate, except those too far from the rest of the alliance, who stay home or switch.</p>
+      <div id="allianceList"></div>
+    </section>
+
+    <section class="card sec" id="mapCard">
+      <div class="head"><h2>District map</h2><small>Real constituency shapes. Click a district to inspect it, change its candidates or its alliances.</small></div>
+      <div class="bar2" style="margin-bottom:10px">
+        <div class="pills" id="viewSeg"><button class="pill" data-view="map" aria-pressed="true">Geographic</button><button class="pill" data-view="tiles" aria-pressed="false">Tile grid</button></div>
+        <span class="sp"></span><span class="tag">Dashed outline = won by a joint candidate</span>
+      </div>
+      <div class="mapwrap"><div id="mapbox" class="mapbox"></div></div>
       <div id="legend" class="legend"></div>
     </section>
 
     <section class="card sec" id="regionsPanel">
-      <div class="head"><h2>Regions and ideological bias</h2><small>Click a row for the full breakdown</small></div>
-      <div class="filters"><input id="search" type="search" placeholder="Search region" aria-label="Search region" /><select id="fdSel" aria-label="Federal district"></select></div>
+      <div class="head"><h2>Regions and ideological bias</h2><small>Computed from the estimated vote in each region's districts</small></div>
+      <div class="filters"><input id="search" type="search" placeholder="Search region (Russian)" aria-label="Search region" /></div>
       <div class="tblwrap"><table class="tbl regions" id="regionTable"></table></div>
     </section>
 
     <details class="card sec" id="ideo">
-      <summary><h2>Parties and ideology</h2><small>Drag a slider to move a party. Every region and district votes again.</small></summary>
+      <summary><h2>Party ideologies</h2><small>Positions drive where each party's votes come from. Edit a party to move it.</small></summary>
       <div class="parties" id="partyCards"></div>
     </details>
 
     <section class="card notes sec">
-      <h2 style="margin-bottom:10px">About the data</h2>
+      <h2 style="margin-bottom:10px">How it works</h2>
       <ul>
-        <li>The <a href="russia-research.html"><b>real-data map</b></a> shows a researchers' district-by-district estimate (from duma.vollper.com). The "Researchers' estimate" preset here uses its list result and is tuned so UR wins roughly 50 of 225 districts.</li>
-        <li><b>Official</b> preset is about the CEC preliminary result: UR 57.8%, KPRF 13.8%, LDPR 9.0%, New People 8.0%, SR just over 5%. Final seats were UR 349 (209 districts), KPRF 37, LDPR 23, NP 19, SR 17, Rodina 1.</li>
-        <li><b>Untampered</b> presets are anchored to independent statistical analyses (Novaya Gazeta Europe, Meduza, iStories, RFE/RL) that put UR near 34–35% and real turnout near 40%. Yabloko was removed from the ballot on 10 Aug 2026; polls put it at about 18–25% had it run. How the rest splits is my editorial estimate.</li>
-        <li><b>Regional and district shares here are modelled, not measured.</b> Each of 89 regions has hand-scored traits (urban, red belt, ethnic-republic loyalism, Far-East protest, machine strength) that give it an ideological position. Voters pick parties by ideological distance and party intercepts are calibrated to the national total. District lines are synthetic, apportioned by population.</li>
-        <li>Party positions are editorial judgements on five axes (0–100): economy, social, regime, war, populist style.</li>
+        <li><b>Districts and regions are real.</b> The 214 mapped constituencies and their estimated untampered results come from the duma.vollper.com dataset (see the <a href="russia-research.html">real-data map</a>). The 11 districts in occupied territories are outside it, so 439 of 450 seats are modelled.</li>
+        <li><b>A district's ideology</b> is the average of the party positions weighted by the estimated vote there. Where the data gives only the top two candidates, I fill the rest from the national list and blend the two. That is a proxy, not a measured party vote.</li>
+        <li><b>Votes for any party,</b> including ones you create, follow ideological closeness to each district. Existing parties also keep some memory of their real local strength. Party intercepts are solved so the district average equals the list share you set. Raising one party's share scales the others down so the total stays 100%.</li>
+        <li><b>FPTP.</b> Each party can field candidates in all districts, none, or chosen ones. Voters of a party with no candidate move to the closest fielded candidate. An alliance pools its members' voters into one candidate. A district can also be set to ignore an alliance.</li>
+        <li>Party positions on five axes (economy, social, regime, war, populist style) are my editorial judgements. Pensioners and Direct Democracy are my reading of the "ПП" and "ППД" labels in the data.</li>
       </ul>
     </section>
   </main>
 </div>
 
-<aside class="sheet" id="sheet" aria-label="Region detail"><button class="iconbtn x" id="closeSheet" aria-label="Close">✕</button><div id="sheetBody"></div></aside>
+<aside class="sheet" id="sheet" aria-label="District detail"><button class="iconbtn x" id="closeSheet" aria-label="Close">✕</button><div id="sheetBody"></div></aside>
 <div id="tip" role="tooltip"></div>
-<script src="russia-data.js?v=2"></script>
-<script src="russia-model.js?v=2"></script>
-<script src="russia.js?v=3"></script>
+
+<dialog id="partyDlg" class="dlg"><form method="dialog" id="partyForm"></form></dialog>
+<dialog id="allyDlg" class="dlg"><form method="dialog" id="allyForm"></form></dialog>
+
+<script src="russia-data.js?v=3"></script>
+<script src="russia-research-geo.js?v=1"></script>
+<script src="russia-research-data.js?v=1"></script>
+<script src="russia-engine.js?v=1"></script>
+<script src="russia.js?v=4"></script>
 </body>
 </html>
