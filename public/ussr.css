@@ -15,3 +15,10 @@
 .sheet table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:8px}.sheet td,.sheet th{padding:4px 6px;border-bottom:1px solid var(--line);text-align:right}.sheet td:first-child,.sheet th:first-child{text-align:left}
 .sheet .vsel{margin:8px 0}
 .tag.warn{color:var(--warn);font-weight:600;font-size:12px}
+button.camprow{width:100%;background:none;border:0;border-bottom:1px solid var(--line);text-align:left;border-radius:0;cursor:pointer}
+button.camprow:hover,button.camprow.on{background:var(--surface2)}button.camprow.off{opacity:.45}
+.camprow .dot{background:var(--c);border-radius:3px;width:11px;height:11px;display:inline-block}
+.mapbox text.tl{text-anchor:start;fill:var(--tx);stroke:none;font:600 12px var(--f-body)}
+.mapbox rect.t.dim{opacity:.2}
+.sheet .field{display:block;font-size:12px;color:var(--mut)}
+.mapbox #tileSvg{max-height:none}
