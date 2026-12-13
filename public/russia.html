@@ -3,90 +3,96 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Russia Duma Election Lab</title>
-<link rel="stylesheet" href="russia.css?v=1" />
+<title>Russia Duma election lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="russia.css?v=3" />
 </head>
 <body>
-<header class="top">
-  <div>
-    <h1>Russia Duma Election Lab</h1>
-    <p class="sub">450 seats · 225 by party list (5% threshold) + 225 first-past-the-post districts · 89 federal subjects</p>
-  </div>
-  <nav><a href="russia-research.html">Real-data district map →</a> · <a href="parliament.html">← Parliament lab</a></nav>
+<header class="topbar">
+  <div class="brand">Russia Duma lab<small>450 seats · 225 list + 225 FPTP</small></div>
+  <nav class="tabs" aria-label="Pages"><a href="russia.html" aria-current="page">Simulator</a><a href="russia-research.html">Real-data map</a></nav>
+  <button class="iconbtn" id="theme" aria-label="Toggle light and dark theme" title="Toggle theme">◐</button>
 </header>
+<div class="minibar" id="mini" aria-hidden="true"><div class="mi"><span class="who" id="miWho"></span><b id="miNum"></b><div class="seatbar" id="miBar"></div></div></div>
 
-<main>
-  <section class="panel" id="controls">
-    <h2>Scenario</h2>
-    <div class="presets" id="presets"></div>
-    <p class="note" id="presetNote"></p>
-    <div class="grid2">
-      <div>
-        <h3>National list vote <small>(auto-normalised to 100%)</small></h3>
-        <div id="shares"></div>
+<div class="shell">
+  <aside class="rail" aria-label="Controls">
+    <section class="card">
+      <h2>Scenario</h2>
+      <div class="seg" id="presets" style="margin-top:10px"></div>
+      <p class="note" id="presetNote"></p>
+    </section>
+    <section class="card">
+      <div class="head"><h2>List vote</h2><small id="shareTotal"></small></div>
+      <div id="shares"></div>
+    </section>
+    <section class="card">
+      <h2>Model dials</h2>
+      <div style="height:10px"></div>
+      <label class="dial"><div class="row"><span>Administrative resource</span><b id="v_managed"></b></div>
+        <input type="range" id="managed" min="0" max="1" step="0.05" />
+        <small>0 = untampered. 1 = official-style: UR inflated in machine regions, turnout up there.</small></label>
+      <label class="dial"><div class="row"><span>UR district incumbency</span><b id="v_inc"></b></div>
+        <input type="range" id="inc" min="-1" max="1.5" step="0.05" />
+        <small>Extra strength of the UR candidate beyond its list vote. Negative = UR candidates underperform.</small></label>
+      <label class="dial"><div class="row"><span>Tactical opposition voting</span><b id="v_tact"></b></div>
+        <input type="range" id="tact" min="0" max="1" step="0.05" />
+        <small>0 = split opposition. 1 = everyone backs the strongest non-UR candidate.</small></label>
+      <label class="dial"><div class="row"><span>List threshold</span><b id="v_thr"></b></div>
+        <input type="range" id="thr" min="0" max="7" step="0.5" /></label>
+      <label class="check"><input type="checkbox" id="annex" /> <span>Include the four annexed Ukrainian regions (results there are unverifiable)</span></label>
+      <div style="margin-top:12px;display:flex;gap:8px"><button class="btn" id="reset">Reset to preset</button></div>
+    </section>
+  </aside>
+
+  <main class="stage">
+    <section class="card hero" id="results" aria-live="polite">
+      <div class="lead">
+        <div><div class="who" id="leadWho"></div><div class="big" id="leadNum"></div></div>
+        <div style="text-align:right"><span class="status" id="status"></span><div class="statline mut" id="turnoutLine" style="margin-top:6px"></div></div>
       </div>
-      <div>
-        <h3>Model dials</h3>
-        <label class="dial">Administrative-resource boost <b id="v_managed"></b>
-          <input type="range" id="managed" min="0" max="1" step="0.05" />
-          <small>0 = untampered. 1 = official-style: UR inflated in "machine" regions and turnout rises there.</small></label>
-        <label class="dial">United Russia incumbency in districts (negative = UR candidates underperform their list) <b id="v_inc"></b>
-          <input type="range" id="inc" min="-1" max="1.5" step="0.05" />
-          <small>Extra FPTP strength of the UR candidate beyond its list vote (log scale).</small></label>
-        <label class="dial">Tactical opposition consolidation <b id="v_tact"></b>
-          <input type="range" id="tact" min="0" max="1" step="0.05" />
-          <small>0 = split opposition. 1 = voters coalesce behind the strongest non-UR candidate ("smart voting").</small></label>
-        <label class="dial">List threshold <b id="v_thr"></b>
-          <input type="range" id="thr" min="0" max="7" step="0.5" /></label>
-        <label class="check"><input type="checkbox" id="annex" /> Include the four annexed Ukrainian regions (results there are unverifiable)</label>
-        <button id="reset" class="btn">Reset to preset</button>
+      <div class="seatbar" id="seatbar"></div>
+      <div class="cols">
+        <div><svg id="hemi" class="hemi" viewBox="0 0 620 320" role="img" aria-label="Parliament seats"></svg></div>
+        <div style="overflow:auto"><table class="tbl" id="seatTable"></table></div>
       </div>
-    </div>
-  </section>
+    </section>
 
-  <section class="panel" id="results">
-    <h2>Result <small id="turnoutLine"></small></h2>
-    <div class="grid2 res">
-      <div><svg id="hemi" viewBox="0 0 620 330" role="img" aria-label="Parliament"></svg><div id="majority" class="majority"></div></div>
-      <div><table class="tbl" id="seatTable"></table></div>
-    </div>
-  </section>
+    <section class="card sec" id="districts">
+      <div class="head"><h2>225 districts</h2><small>Colour is the first-past-the-post winner. Click a tile to inspect it. Click a party in the table to focus it.</small></div>
+      <div id="distGrid"></div>
+      <div id="legend" class="legend"></div>
+    </section>
 
-  <section class="panel" id="ideo">
-    <h2>Parties &amp; ideology <small>drag a slider to move a party – every region and district re-votes</small></h2>
-    <div class="parties" id="partyCards"></div>
-  </section>
+    <section class="card sec" id="regionsPanel">
+      <div class="head"><h2>Regions and ideological bias</h2><small>Click a row for the full breakdown</small></div>
+      <div class="filters"><input id="search" type="search" placeholder="Search region" aria-label="Search region" /><select id="fdSel" aria-label="Federal district"></select></div>
+      <div class="tblwrap"><table class="tbl regions" id="regionTable"></table></div>
+    </section>
 
-  <section class="panel">
-    <h2>225 districts <small>colour = FPTP winner · click to inspect</small></h2>
-    <div id="distGrid" class="dgrid"></div>
-    <div id="legend" class="legend"></div>
-  </section>
+    <details class="card sec" id="ideo">
+      <summary><h2>Parties and ideology</h2><small>Drag a slider to move a party. Every region and district votes again.</small></summary>
+      <div class="parties" id="partyCards"></div>
+    </details>
 
-  <section class="panel" id="regionsPanel">
-    <h2>Regions &amp; ideological bias</h2>
-    <div class="filters"><input id="search" placeholder="Search region…" /><select id="fdSel"></select></div>
-    <div class="tblwrap"><table class="tbl regions" id="regionTable"></table></div>
-  </section>
+    <section class="card notes sec">
+      <h2 style="margin-bottom:10px">About the data</h2>
+      <ul>
+        <li>The <a href="russia-research.html"><b>real-data map</b></a> shows a researchers' district-by-district estimate (from duma.vollper.com). The "Researchers' estimate" preset here uses its list result and is tuned so UR wins roughly 50 of 225 districts.</li>
+        <li><b>Official</b> preset is about the CEC preliminary result: UR 57.8%, KPRF 13.8%, LDPR 9.0%, New People 8.0%, SR just over 5%. Final seats were UR 349 (209 districts), KPRF 37, LDPR 23, NP 19, SR 17, Rodina 1.</li>
+        <li><b>Untampered</b> presets are anchored to independent statistical analyses (Novaya Gazeta Europe, Meduza, iStories, RFE/RL) that put UR near 34–35% and real turnout near 40%. Yabloko was removed from the ballot on 10 Aug 2026; polls put it at about 18–25% had it run. How the rest splits is my editorial estimate.</li>
+        <li><b>Regional and district shares here are modelled, not measured.</b> Each of 89 regions has hand-scored traits (urban, red belt, ethnic-republic loyalism, Far-East protest, machine strength) that give it an ideological position. Voters pick parties by ideological distance and party intercepts are calibrated to the national total. District lines are synthetic, apportioned by population.</li>
+        <li>Party positions are editorial judgements on five axes (0–100): economy, social, regime, war, populist style.</li>
+      </ul>
+    </section>
+  </main>
+</div>
 
-  <section class="panel" id="detail" hidden>
-    <h2 id="detailTitle"></h2>
-    <div id="detailBody"></div>
-  </section>
-
-  <section class="panel notes">
-    <h2>About the data</h2>
-    <ul>
-      <li><b>New:</b> the <a href="russia-research.html">district map</a> shows a researchers' district-by-district estimate (data from duma.vollper.com). The "Researchers' estimate" preset here uses its list result (UR 31.9%, KPRF 18.9%, Yabloko 18.1%…); the sliders for district strength are tuned so UR wins roughly 50 of 225 districts, as in that estimate.</li>
-      <li><b>Official</b> preset ≈ CEC preliminary figures: UR ~57.8%, KPRF ~13.8%, LDPR ~9.0%, New People ~8.0%, SR just over 5%; final seats UR 349 (209 districts), KPRF 37, LDPR 23, NP 19, SR 17, Rodina 1.</li>
-      <li><b>Untampered</b> presets are anchored to independent statistical (Shpilkin-method) analyses by Novaya Gazeta Europe, Meduza, iStories and RFE/RL that put United Russia at about 34–35% once anomalous votes are removed and real turnout nearer 40%. Yabloko was removed from the ballot on 10 Aug 2026; polls put it at roughly 18–25% of respondents had it run. How the remaining ~65% splits between other parties is <b>my editorial estimate</b>.</li>
-      <li><b>Regional and district shares are modelled, not measured.</b> Each of the 89 regions gets hand-scored traits (urban, red belt, ethnic-republic loyalism, Far-East protest, "machine") that give it an ideological ideal point; voters pick parties by ideological distance, and party intercepts are calibrated so the national total matches the scenario. District lines are synthetic (225 constituencies apportioned by population, with seeded urban/rural variation) – they are not the real CEC map.</li>
-      <li>Party ideology positions are editorial judgements on five axes (0–100): economy, social, regime, war, populist style.</li>
-    </ul>
-  </section>
-</main>
-<script src="russia-data.js?v=1"></script>
-<script src="russia-model.js?v=1"></script>
-<script src="russia.js?v=1"></script>
+<aside class="sheet" id="sheet" aria-label="Region detail"><button class="iconbtn x" id="closeSheet" aria-label="Close">✕</button><div id="sheetBody"></div></aside>
+<div id="tip" role="tooltip"></div>
+<script src="russia-data.js?v=2"></script>
+<script src="russia-model.js?v=2"></script>
+<script src="russia.js?v=3"></script>
 </body>
 </html>
