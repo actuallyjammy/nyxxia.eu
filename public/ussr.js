@@ -167,19 +167,35 @@
   }
   $('closeSheet').onclick = () => { $('sheet').classList.remove('open'); paths.forEach(p => p.classList.remove('dim')); };
 
-  function update() { compute(); renderTop(); paint(); repTable(); $('v_thr').textContent = st.thr + '%'; $('v_ukr').textContent = variantOf('UKR'); }
+  function update(keep) { compute(); if (!keep) ruShares(); renderTop(); paint(); repTable(); $('v_thr').textContent = st.thr + '%'; $('v_ukr').textContent = variantOf('UKR'); }
   function renderRail() {
     $('modes').innerHTML = Object.entries(MODES).map(([k, m]) => `<button data-k="${k}" aria-pressed="${st.mode === k}"><b>${esc(m.label)}</b><span>${esc(m.blurb)}</span></button>`).join('');
     $('ruVar').innerHTML = Object.entries(E.BASELINES).map(([k, v]) => `<option value="${k}"${k === st.ruVar ? ' selected' : ''}>${esc(v.label)}</option>`).join('');
     $('thr').value = st.thr; $('campKey').innerHTML = CAMPS.map(c => `<span class="pill" style="display:inline-flex;gap:6px;align-items:center"><i class="dotc" style="--c:${c.c}"></i>${esc(c.name)}</span>`).join('');
   }
   $('modes').onclick = e => { const b = e.target.closest('button'); if (!b) return; st.mode = b.dataset.k; st.over = {}; renderRail(); update(); };
-  $('ruVar').onchange = e => { st.ruVar = e.target.value; update(); };
+  $('ruVar').onchange = e => { st.ruVar = e.target.value; st.rp = null; try { localStorage.removeItem(USEK); } catch (x) {} update(); };
   $('thr').oninput = e => { st.thr = +e.target.value; update(); };
-  $('reset').onclick = () => { init0(); renderRail(); update(); };
+  $('reset').onclick = () => { try { localStorage.removeItem(USEK); } catch (e) {} init0(); renderRail(); update(); };
+  const LABK = 'ru_lab_v3', USEK = 'ussr_use_lab';
+  function loadLab() {
+    try { const l = JSON.parse(localStorage.getItem(LABK)); if (!l || !l.parties || !E.BASELINES[l.variant]) return false; st.ruVar = l.variant; st.rp = l; $('ruVar').value = l.variant; localStorage.setItem(USEK, '1'); return true; } catch (e) { return false; }
+  }
+  $('loadLab').onclick = () => { const ok = loadLab(); $('labNote').textContent = ok ? 'Loaded your parties, alliances and dials from the Russia page.' : 'Nothing saved on the Russia page yet. Open it, set your parties, then come back.'; update(); };
+  function ruShares() {
+    const P = st.rp ? st.rp.parties : []; $('shareTotal').textContent = P.reduce((a, p) => a + p.share, 0).toFixed(0) + '%';
+    $('ruShares').innerHTML = P.map(p => `<div class="prow" style="--c:${p.color}"><span class="nm"><i class="dot"></i><span>${esc(p.name)}</span></span><span class="val"><input type="number" min="0" max="100" step="0.1" data-n="${p.id}" value="${+p.share.toFixed(1)}"><small>%</small></span><input type="range" min="0" max="70" step="0.1" data-s="${p.id}" value="${Math.min(p.share, 70)}"></div>`).join('');
+  }
+  $('ruShares').oninput = e => {
+    const id = e.target.dataset.s || e.target.dataset.n; if (!id) return; const P = st.rp.parties, me = P.find(p => String(p.id) === id), others = P.filter(p => p !== me);
+    me.share = Math.max(0, Math.min(100, +e.target.value || 0)); const rest = 100 - me.share, so = others.reduce((a, p) => a + p.share, 0);
+    others.forEach(p => { p.share = so > 1e-9 ? p.share * rest / so : rest / others.length; });
+    P.forEach(p => { const q = $('ruShares').querySelector(`[data-s="${p.id}"]`), n = $('ruShares').querySelector(`[data-n="${p.id}"]`); if (q && q !== e.target) q.value = Math.min(p.share, 70); if (n && n !== e.target) n.value = +p.share.toFixed(1); });
+    $('shareTotal').textContent = '100%'; update(true);
+  };
   function init0() { st = { mode: 'untampered', over: {}, thr: 5, ruVar: 'aavg_yab_tr', rp: null }; }
 
   Promise.all(['ussr/districts.json', 'ussr/party-ideology.json', 'ussr/map.json'].map(u => fetch(u).then(r => r.json()))).then(([d, i, m]) => {
-    D = d; IDEO = i; MAP = m; init0(); renderRail(); buildMap(); update();
+    D = d; IDEO = i; MAP = m; init0(); try { if (localStorage.getItem(USEK)) loadLab(); } catch (e) {} renderRail(); buildMap(); update();
   }).catch(e => { document.querySelector('.stage').innerHTML = '<section class="card"><h2>Could not load data</h2><p class="note">' + esc(e.message) + '</p></section>'; });
 })();
