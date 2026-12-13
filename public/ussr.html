@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>All-Union Supreme Soviet lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="russia.css?v=4" />
+<link rel="stylesheet" href="ussr.css?v=1" />
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">All-Union parliament lab<small>1,000 seats · 500 FPTP + 500 republic lists</small></div>
+  <nav class="tabs" aria-label="Pages"><a href="ussr.html" aria-current="page">All-Union</a><a href="russia.html">Russia only</a><a href="russia-research.html">Real-data map</a></nav>
+  <button class="iconbtn" id="theme" aria-label="Toggle light and dark theme" title="Toggle theme">◐</button>
+</header>
+<div class="shell">
+  <aside class="rail" aria-label="Controls">
+    <section class="card">
+      <h2>Starting point</h2>
+      <div class="seg" id="modes"></div>
+    </section>
+    <section class="card">
+      <h2>Russia</h2>
+      <p class="note" style="margin:4px 0 8px">Uses the full Russian simulator model. For custom parties, alliances and dials, use the <a href="russia.html">Russia page</a>.</p>
+      <select id="ruVar" class="sel" aria-label="Russia baseline"></select>
+    </section>
+    <section class="card">
+      <h2>Rules</h2>
+      <label class="dial"><div class="row"><span>List threshold (per republic)</span><b id="v_thr"></b></div>
+        <input type="range" id="thr" min="0" max="7" step="0.5" /><small>A party needs this share of its republic's list vote to win list seats.</small></label>
+      <div class="dial"><div class="row"><span>Ukraine data variant</span><b id="v_ukr"></b></div>
+        <small>"realloc" keeps only 30% of the 2019 Servant of the People vote and spreads the rest over camps (my model, see tools/ussr/ukraine_realloc.py). Pick "list2019" in the Ukraine panel for the raw 2019 result.</small></div>
+      <button class="btn" id="reset">Reset</button>
+    </section>
+    <section class="card">
+      <h2>Camps</h2>
+      <p class="note" style="margin:4px 0 8px">Each party is placed in the camp whose centre is nearest on four axes (economy, social, geopolitics, style). The camps are my grouping, not the parties' own labels.</p>
+      <div id="campKey" class="legend"></div>
+    </section>
+  </aside>
+
+  <main class="stage">
+    <section class="card hero" aria-live="polite">
+      <div class="lead"><div><div class="who" id="leadWho"></div><div class="big" id="leadNum"></div></div><div style="text-align:right"><span class="status" id="status"></span><div class="statline" id="sub" style="margin-top:6px"></div></div></div>
+      <div class="seatbar" id="seatbar"></div>
+      <div class="cols u">
+        <div><svg id="hemi" class="hemi" viewBox="0 0 620 330" role="img" aria-label="Parliament seats by camp"></svg></div>
+        <div id="campTable"></div>
+      </div>
+    </section>
+
+    <section class="card sec">
+      <div class="head"><h2>Map</h2><small>Each shape is the leading camp in that FPTP area. Hover for detail, click a republic for its blocks.</small></div>
+      <div class="mapbox" id="mapbox"></div>
+      <p class="note">Russia: the 214 real districts. Other republics: modelled FPTP blocks (1 seat each) drawn from real administrative areas; Ukraine is drawn by oblast because district boundaries were not available. Positions of republics on the Russian map frame are fitted, so edges overlap a little. Belarus is grey: no usable vote data.</p>
+    </section>
+
+    <section class="card sec">
+      <div class="head"><h2>Republics</h2><small>Click a row</small></div>
+      <div class="tblwrap"><table class="tbl" id="repTable"></table></div>
+    </section>
+
+    <section class="card notes sec">
+      <h2 style="margin-bottom:10px">How it works</h2>
+      <ul>
+        <li><b>Seats.</b> 500 FPTP: Russia keeps its 225 real districts (214 are mapped; the other 11 are not in the source data, so they are given out in proportion to Russia's list vote). The other 14 republics share 275 FPTP seats. 500 list seats are split between republics by population (Hare), and each republic runs its own list with the threshold you set.</li>
+        <li><b>Non-Russian FPTP seats</b> go to the party leading the list vote in that block. This is an approximation: real candidates, personal votes and independents would shift some of them. Ukraine's occupied territory and Belarus hold no seats here.</li>
+        <li><b>Sourced vs modelled.</b> List results come from published election results or, where marked, exit polls or my estimates (Lithuania and Armenia are estimates). "Untampered" uses exit polls for Georgia and a reallocation for Ukraine. For Azerbaijan, Kazakhstan, Uzbekistan, Tajikistan and Turkmenistan the official figures are the only data. The "less ruling party" scenario is my own illustration, not a measurement of what voters would do.</li>
+        <li><b>Ukraine.</b> The 2019 list vote was a one-party wave, so the untampered mode redistributes most of it (a strong assumption, labelled "realloc"). Switch to <i>Official as published</i> to see the raw 2019 vote.</li>
+        <li><b>Belarus</b> (16 FPTP and about 15 list seats) is left vacant: its elections do not produce usable vote data.</li>
+        <li>Party camps and positions are editorial judgements. Details of every republic's data are in the repository under <code>tools/ussr</code>.</li>
+      </ul>
+    </section>
+  </main>
+</div>
+
+<aside class="sheet" id="sheet" aria-label="Republic detail"><button class="iconbtn x" id="closeSheet" aria-label="Close">✕</button><div id="sheetBody"></div></aside>
+<div id="tip" role="tooltip"></div>
+<script src="russia-data.js?v=3"></script>
+<script src="russia-research-geo.js?v=1"></script>
+<script src="russia-research-data.js?v=1"></script>
+<script src="russia-engine.js?v=1"></script>
+<script src="ussr.js?v=1"></script>
+</body>
+</html>

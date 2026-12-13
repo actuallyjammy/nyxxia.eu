@@ -1,0 +1,17 @@
+.sel{width:100%;padding:7px 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--tx);font:inherit}
+.hero .cols.u{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+@media(max-width:900px){.hero .cols.u{grid-template-columns:minmax(0,1fr)}}
+.camprow{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}
+.camprow .dot,.dotc{width:11px;height:11px;border-radius:3px;background:var(--c);display:inline-block;flex:none}
+.camprow .n{flex:1}.camprow b{font:700 16px var(--f-display);font-variant-numeric:tabular-nums}.camprow small{min-width:78px;text-align:right}
+.mapbox .rg{stroke:var(--surface2);stroke-width:.6;vector-effect:non-scaling-stroke;cursor:pointer;transition:fill .3s,opacity .2s}
+.mapbox .rg:hover,.mapbox .rg.hl{stroke:var(--ink);stroke-width:1.8}
+.mapbox .rg.dim{opacity:.25}
+.mapbox .ol{fill:var(--track);stroke:var(--surface2);stroke-width:.6;vector-effect:non-scaling-stroke}
+.mapbox svg{cursor:default;max-height:78vh}
+.stack{display:flex;height:12px;border-radius:4px;overflow:hidden;background:var(--surface2);min-width:140px}.stack i{display:block}
+.tbl tr.rr{cursor:pointer}.tbl tr.rr:hover{background:var(--surface2)}
+.tbl td.l,.tbl th.l{text-align:left}
+.sheet table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:8px}.sheet td,.sheet th{padding:4px 6px;border-bottom:1px solid var(--line);text-align:right}.sheet td:first-child,.sheet th:first-child{text-align:left}
+.sheet .vsel{margin:8px 0}
+.tag.warn{color:var(--warn);font-weight:600;font-size:12px}
