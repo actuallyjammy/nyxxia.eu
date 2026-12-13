@@ -159,7 +159,7 @@ if __name__=='__main__':
         else: n_dom=n
         # Georgia: attach non-geographic Abroad to the first Tbilisi strip's neighbour group later
         pg=[u for u in pu if u['geom'] is not None]
-        adj=adjacency(pg); cost,g=partition(pg,n_dom,adj,seed=7,lam=(0.15 if k=='GEO' else 0.02),restarts=(80 if k=='GEO' else 30),iters=(120000 if k=='GEO' else 40000))
+        adj=adjacency(pg); cost,g=partition(pg,n_dom,adj,seed=7,lam=(0.15 if k in ('GEO','MDA') else 0.02),restarts=(80 if k in ('GEO','MDA') else 30),iters=(120000 if k in ('GEO','MDA') else 40000))
         blocks=[]
         for kk in range(n_dom):
             mem=[pg[i] for i in range(len(pg)) if g[i]==kk]; blocks.append(mem)
