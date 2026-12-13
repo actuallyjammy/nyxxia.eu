@@ -214,7 +214,9 @@
   }
   function update() {
     if ($('spread') && document.activeElement !== $('spread')) $('spread').value = state.spread ?? 2.5; $('v_spread').textContent = (state.spread ?? 2.5).toFixed(1) + '×';
-    syncGlobals(); { const fr = state.parties.some(p => p.fresh), sp = state.spread ?? 2.5; state.localTaste = sp * 0.1; state.ideaSpread = fr ? 6 * sp : 0; state.ideaLam = fr ? 3 : 1; }   // renamed slots: ideology (stretched across districts) carries most of the local variation, random taste only a little res = E.run(base, state); computeUnion(); save(); syncDials(); syncShares();
+    syncGlobals(); { const fr = state.parties.some(p => p.fresh), sp = state.spread ?? 2.5; state.localTaste = sp * 0.1; state.ideaSpread = fr ? 6 * sp : 0; state.ideaLam = fr ? 3 : 1; }
+    /* renamed slots: ideology (stretched across districts) carries most of the local variation, random taste only a little */
+    res = E.run(base, state); computeUnion(); save(); syncDials(); syncShares();
     renderModes(); renderTop(); renderSeatTable(); recolor(); renderAlliances(); renderRegions(); renderPartyCards(); repTable();
     if (sel != null) renderSheet(); else if (selRep) { if (selBlock != null) refreshBlock(); else refreshRep(selRep); }
   }
