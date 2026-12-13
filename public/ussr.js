@@ -444,7 +444,7 @@
     entryEls = MAP.entries.map(e => { const p = svgEl('path', { d: e.d, class: 'rg' }, mapSvg); p.dataset.rep = e.rep; p.__e = e; return p; });
     // underlay: fat same-colour strokes under each republic shape so the fitted outlines meet without slivers of background between them
     const ug = svgEl('g', { 'pointer-events': 'none' }, null); mapSvg.insertBefore(ug, entryEls[0]);
-    entryEls.forEach(el => { el.__u = svgEl('path', { d: el.__e.d, 'stroke-width': 18, 'stroke-linejoin': 'round' }, ug); });
+    // (slivers are now closed in map.json by tools/ussr/close_gaps.py, so no underlay stroke is drawn)
     const gd = svgEl('g', {}, mapSvg); G.districts.forEach(d => { const p = svgEl('path', { d: d.d, class: 'dist' }, gd); p.dataset.n = d.n; p.dataset.r = d.r; paths[d.n] = p; });
     const gr = svgEl('g', {}, mapSvg); G.regions.forEach(r => svgEl('path', { d: r.d, class: 'reg' }, gr));
     // tile grid: Russian districts keep their layout; every other republic's blocks are placed at their geographic position
@@ -749,7 +749,7 @@
   });
 
   /* ---------- boot ---------- */
-  Promise.all(['ussr/districts.json', 'ussr/party-ideology.json', 'ussr/map.json'].map(u => fetch(u).then(r => r.json()))).then(([d, i, m]) => {
+  Promise.all(['ussr/districts.json', 'ussr/party-ideology.json', 'ussr/map.json?v=2'].map(u => fetch(u).then(r => r.json()))).then(([d, i, m]) => {
     UD = d; IDEO = i; MAP = m;
     state = load() || fresh('aavg_yab_tr');
     computeUnion0();
