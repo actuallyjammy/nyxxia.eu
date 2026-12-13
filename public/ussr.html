@@ -59,6 +59,7 @@
     <section class="card hero" id="results" aria-live="polite">
       <div class="lead"><div><div class="who" id="leadWho"></div><div class="big" id="leadNum"></div></div><div style="text-align:right"><span class="status" id="status"></span><div class="statline" id="sub" style="margin-top:6px"></div></div></div>
       <div class="seatbar" id="seatbar"></div>
+      <div class="bar2"><span class="tag">Group seats by</span><div class="pills" id="hemiSeg"><button class="pill" data-by="party" aria-pressed="true">Party (left to right)</button><button class="pill" data-by="rep">Republic</button><button class="pill" data-by="camp">Camp</button></div></div>
       <div class="cols u">
         <div><svg id="hemi" class="hemi" viewBox="0 0 620 330" role="img" aria-label="Parliament seats by camp"></svg></div>
         <div id="campTable"></div>
@@ -69,8 +70,8 @@
       <div class="head"><h2>Map</h2><small>Click a Russian district to edit it, or a republic to open its blocks and data variant.</small></div>
       <div class="bar2" style="margin-bottom:10px">
         <div class="pills" id="viewSeg"><button class="pill" data-view="map" aria-pressed="true">Geographic</button><button class="pill" data-view="tiles" aria-pressed="false">Tile grid</button></div>
-        <div class="pills" id="colSeg"><button class="pill" data-col="party" aria-pressed="true">Russian party colours</button><button class="pill" data-col="camp" aria-pressed="false">Camps everywhere</button></div>
-        <span class="sp"></span><span class="tag">Dashed outline = won by a joint candidate</span>
+        <div class="pills" id="colSeg"><button class="pill" data-col="party" aria-pressed="true">Party colours</button><button class="pill" data-col="camp" aria-pressed="false">Camp colours</button></div>
+        <span class="sp"></span><div class="pills" id="zoomSeg" aria-label="Zoom to"><button class="pill" data-zoom="all">All</button><button class="pill" data-zoom="Russia">Russia</button><button class="pill" data-zoom="west">Ukraine · Belarus · Moldova</button><button class="pill" data-zoom="baltic">Baltics</button><button class="pill" data-zoom="cauc">Caucasus</button><button class="pill" data-zoom="cent">Central Asia</button></div><span class="tag">Dashed outline = won by a joint candidate</span>
       </div>
       <div class="mapwrap"><div id="mapbox" class="mapbox"></div></div>
       <div id="legend" class="legend"></div>

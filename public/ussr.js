@@ -31,7 +31,7 @@
     official: { label: 'Official as published', blurb: 'Published results only, no corrections.', v: { GEO: 'official', UKR: 'list2019' } },
     scenario: { label: 'Illustrative: weaker ruling parties', blurb: 'My own scenario: ruling parties lose ground in AZE, KAZ, UZB, TJK, TKM. Not a measurement.', v: { GEO: 'exit', UKR: 'realloc', AZE: 'lessYAP', KAZ: 'lessRuling', UZB: 'lessRuling', TJK: 'lessRuling', TKM: 'lessRuling' } }
   };
-  let UD, IDEO, MAP, U = { mode: 'untampered', over: {}, edits: {} }, out = null, colorBy = 'party', focusCamp = null, selRep = null;
+  let UD, IDEO, MAP, U = { mode: 'untampered', over: {}, edits: {} }, out = null, colorBy = 'party', focusKey = null, hemiBy = 'party', selRep = null, selBlock = null, pcache = {};
 
   let base = null, state = null, res = null, focus = null, sel = null, raf = 0, sortKey = 'n', sortDir = -1, view = 'map';
 
@@ -201,7 +201,7 @@
   function update() {
     res = E.run(base, state); computeUnion(); save(); syncDials(); syncShares();
     renderModes(); renderTop(); renderSeatTable(); recolor(); renderAlliances(); renderRegions(); renderPartyCards(); repTable();
-    if (sel != null) renderSheet(); else if (selRep) refreshRep(selRep);
+    if (sel != null) renderSheet(); else if (selRep) { if (selBlock != null) refreshBlock(); else refreshRep(selRep); }
   }
   function renderModes() {
     $('modes').innerHTML = Object.entries(MODES).map(([k, m]) => `<button data-k="${k}" aria-pressed="${U.mode === k}"><b>${esc(m.label)}</b><span>${esc(m.blurb)}</span></button>`).join('');
@@ -222,6 +222,7 @@
   /* Generic republic model: same idea as the Russian engine. Blocks start from their data; each party's vote responds to
      ideological closeness to the block (ideal point = vote-weighted party positions) and keeps some local memory;
      party intercepts are solved so the weighted block average equals the target list share. Only used once edited. */
+  const CAPRE = /^(Tashkent \(|Astana|Almaty \(|Shymkent|Dushanbe|Ashgabat|Chuy \+ Bishkek|Yerevan|Riga|Tallinn|Baku|#\d+ м\.Київ|Chișinău)/, CAPOFF = [8, -10, -8, 0];
   function modelRep(rep, blocks, nt, tv, v, e) {
     const baseKeys = Object.keys(nt), custom = e.custom || [], keys = baseKeys.concat(custom.map(c => c.id)), N = keys.length;
     const n0 = {}; baseKeys.forEach(k => { n0[k] = nt[k] / tv; });
@@ -231,6 +232,9 @@
     const alpha = state.alpha ?? 0.6, lam = state.lambda ?? 0.6, kappa = state.kappa ?? 1.6, pos = keys.map(k => posOf(rep, k));
     const v0 = blocks.map(b => keys.map(k => alpha * (b.L[k] || 0) + (1 - alpha) * (n0[k] || 0)));
     const ideal = v0.map(row => { const o = [0, 0, 0, 0]; let sum = 0; baseKeys.forEach((k, i) => { sum += row[i]; for (let a = 0; a < 4; a++) o[a] += row[i] * pos[i][a]; }); return o.map(x => sum ? x / sum : 50); });
+    // capitals lean more liberal / outward-looking (my assumption, only used where the published data has no regional breakdown); per-block overrides win
+    const tops = blocks.map(b => Math.max(...Object.values(b.L))), uniform = Math.max(...tops) - Math.min(...tops) < 0.02;
+    blocks.forEach((b, d) => { b.capital = CAPRE.test((b.units || [''])[0]); if (uniform && b.capital) ideal[d] = ideal[d].map((x, a) => clamp(x + CAPOFF[a], 0, 100)); const o = e.bpos && e.bpos[b.id]; if (o) ideal[d] = o.slice(); b.ideal = ideal[d].slice(); });
     const dd = blocks.map((_, d) => keys.map((k, i) => lam * E.dist2(ideal[d], pos[i])));
     const mem = blocks.map((_, d) => keys.map((k, i) => (n0[k] > 0 && v0[d][i] > 0 && kappa ? kappa * Math.log(v0[d][i] / n0[k]) : 0)));
     const bw = blocks.map(b => b.w), bs = bw.reduce((a, x) => a + x, 0) || 1, b = target.map(t => t > 0 ? Math.log(t) : -Infinity), sh = blocks.map(() => new Array(N).fill(0));
@@ -259,7 +263,7 @@
         for (const k in L) { nt[k] = (nt[k] || 0) + b.weight * L[k]; if (!NOWIN.test(k) && L[k] > bv) { bv = L[k]; best = k; } }
         blocks.push({ id: b.id, units: b.units, L, win: best, margin: bv, w: b.weight }); });
       const e = ED(rep); if (e && e.shares && e.svar !== v) { delete e.shares; }
-      const edited = !!(e && ((e.shares) || (e.custom && e.custom.length) || (e.pos && Object.keys(e.pos).length)));
+      const edited = !!(e && ((e.shares) || (e.custom && e.custom.length) || (e.pos && Object.keys(e.pos).length) || (e.bpos && Object.keys(e.bpos).length)));
       let tv0 = Object.values(nt).reduce((a, x) => a + x, 0) || 1;
       if (edited) { modelRep(rep, blocks, nt, tv0, v, e); nt = {}; blocks.forEach(b => { for (const k in b.L) nt[k] = (nt[k] || 0) + b.w * b.L[k]; }); }
       const keys = Object.keys(nt), tv = keys.reduce((a, k) => a + nt[k], 0) || 1;
@@ -283,26 +287,50 @@
   const campOfBlock = (Q, w) => w ? pcamp(Q.rep, w) : 'vac';
   const mapCamp = camps => { const c = {}; camps.forEach(k => { c[k] = (c[k] || 0) + 1; }); return Object.entries(c).sort((a, b) => b[1] - a[1])[0][0]; };
 
-  function renderTop() {
-    const t = out.tot, seated = 1000 - t.vac, order = CAMPS.filter(c => t[c.id] > 0).sort((a, b) => t[b.id] - t[a.id]), lead = order[0];
-    $('leadWho').innerHTML = `<i class="dot" style="--c:${lead.c}"></i>Largest camp`; $('leadNum').innerHTML = `${esc(lead.name)} · ${t[lead.id]}<small> of ${seated} seated</small>`;
-    const maj = Math.floor(seated / 2) + 1, con = Math.ceil(seated * 2 / 3);
-    const k = t[lead.id] >= con ? ['Two-thirds majority', 'bad'] : t[lead.id] >= maj ? ['Majority', 'warn'] : ['No majority. Coalition needed', 'good']; $('status').textContent = k[0]; $('status').className = 'status ' + k[1];
-    $('sub').textContent = `Majority ${maj} · two-thirds ${con} · Belarus vacant: ${t.vac}`;
-    $('seatbar').innerHTML = CAMPS.filter(c => t[c.id] > 0).map(c => `<i style="flex-grow:${t[c.id]};background:${c.c}${focusCamp && focusCamp !== c.id ? ';opacity:.25' : ''}" title="${esc(c.name)} ${t[c.id]}"></i>`).join('') + `<span class="mk" style="left:${maj / 1000 * 100}%"><em>${maj}</em></span>`;
-    $('campTable').innerHTML = CAMPS.filter(c => t[c.id] > 0).map(c => `<button class="camprow${focusCamp === c.id ? ' on' : ''}${focusCamp && focusCamp !== c.id ? ' off' : ''}" data-camp="${c.id}" style="--c:${c.c}"><i class="dot"></i><span class="n">${esc(c.name)}</span><b>${t[c.id]}</b><small>${(t[c.id] / 10).toFixed(1)}%</small></button>`).join('');
-    hemi();
+  const scoreOf = (rep, id) => { const pos = rep === 'Russia' ? ((state.parties.find(x => x.id === id) || {}).pos || [50, 50, 50, 50]) : posOf(rep, id); return (pos[0] + pos[1]) / 2; };
+  function pcolor(rep, id) {
+    if (rep === 'Russia') { const q = state.parties.find(x => x.id === id); return q ? q.color : '#888'; }
+    const k = rep + '|' + id; if (!pcache[k]) { const n = Object.keys(pcache).length; pcache[k] = `hsl(${((n * 137.508) % 360).toFixed(0)} ${[62, 52, 70][n % 3]}% ${[50, 40, 62, 46][n % 4]}%)`; } return pcache[k];
   }
-  function hemi() {
+  function allParties() {
+    const L = []; Object.values(out.reps).forEach(Q => { if (Q.vacant) return; Object.values(Q.parties).forEach(p => { const sc = p.fptp + p.list; if (sc > 0) L.push({ rep: Q.rep, id: p.id, key: Q.rep + '|' + p.id, name: p.name, repName: Q.name, color: pcolor(Q.rep, p.id), camp: p.camp, seats: sc, score: scoreOf(Q.rep, p.id) }); }); });
+    return L;
+  }
+  const matchFK = (fk, i) => !fk || (fk[0] === 'p' ? fk.slice(2) === i.p : fk[0] === 'r' ? fk.slice(2) === i.r : fk.slice(2) === i.c);
+  function seatSeq() {
+    const P_ = allParties(), seq = [], vac = out.tot.vac;
+    const push = (x, n) => { for (let i = 0; i < n; i++) seq.push({ color: x.color, p: x.key, r: x.rep, c: x.camp }); };
+    if (hemiBy === 'party') P_.sort((a, b) => a.score - b.score || a.rep.localeCompare(b.rep)).forEach(x => push(x, x.seats));
+    else if (hemiBy === 'rep') Object.values(out.reps).filter(Q => !Q.vacant).sort((a, b) => (b.fs + b.ls) - (a.fs + a.ls)).forEach(Q => P_.filter(x => x.rep === Q.rep).sort((a, b) => a.score - b.score).forEach(x => push(x, x.seats)));
+    else CAMPS.forEach(c => P_.filter(x => x.camp === c.id).sort((a, b) => a.score - b.score).forEach(x => push({ ...x, color: c.c }, x.seats)));
+    for (let i = 0; i < vac; i++) seq.push({ color: CAMP.vac.c, p: 'BLR|-', r: 'BLR', c: 'vac' });
+    return { seq, P_ };
+  }
+  function renderTop() {
+    const t = out.tot, seated = 1000 - t.vac, { seq, P_ } = seatSeq(), maj = Math.floor(seated / 2) + 1, con = Math.ceil(seated * 2 / 3);
+    const top = P_.slice().sort((a, b) => b.seats - a.seats)[0];
+    $('leadWho').innerHTML = `<i class="dot" style="--c:${top.color}"></i>Largest party`; $('leadNum').innerHTML = `${esc(top.name)} · ${top.seats}<small> of ${seated} seated (${esc(top.repName)})</small>`;
+    const k = top.seats >= con ? ['Two-thirds majority', 'bad'] : top.seats >= maj ? ['Majority', 'warn'] : ['No party has a majority'+'', 'good']; $('status').textContent = k[0]; $('status').className = 'status ' + k[1];
+    $('sub').textContent = `${P_.length} parties with seats · majority ${maj} · Belarus vacant: ${t.vac}`;
+    // seat bar: runs of the same group
+    const runs = []; seq.forEach(x => { const key = hemiBy === 'party' ? x.p : hemiBy === 'rep' ? x.r + '|' + x.color : x.c, l = runs[runs.length - 1]; if (l && l.key === key) { l.n++; } else runs.push({ key, n: 1, x }); });
+    $('seatbar').innerHTML = runs.map(r => `<i style="flex-grow:${r.n};background:${r.x.color}${matchFK(focusKey, { p: r.x.p, r: r.x.r, c: r.x.c }) ? '' : ';opacity:.2'}"></i>`).join('') + `<span class="mk" style="left:${maj / 10}%"><em>${maj}</em></span>`;
+    let rows = '';
+    if (hemiBy === 'party') rows = P_.sort((a, b) => b.seats - a.seats).map(x => `<button class="camprow${focusKey === 'p:' + x.key ? ' on' : ''}${focusKey && focusKey !== 'p:' + x.key ? ' off' : ''}" data-fk="p:${esc(x.key)}" style="--c:${x.color}"><i class="dot"></i><span class="n">${esc(x.name)} <small>${esc(x.repName)}</small></span><b>${x.seats}</b></button>`).join('');
+    else if (hemiBy === 'rep') rows = Object.values(out.reps).sort((a, b) => (b.fs + b.ls) - (a.fs + a.ls)).map(Q => `<button class="camprow${focusKey === 'r:' + Q.rep ? ' on' : ''}${focusKey && focusKey !== 'r:' + Q.rep ? ' off' : ''}" data-fk="r:${Q.rep}" style="--c:${Q.vacant ? CAMP.vac.c : pcolor(Q.rep, (P_.filter(x => x.rep === Q.rep).sort((a, b) => b.seats - a.seats)[0] || {}).id)}"><i class="dot"></i><span class="n">${esc(Q.name)}</span><b>${Q.fs + Q.ls}</b></button>`).join('');
+    else rows = CAMPS.filter(c => t[c.id] > 0).map(c => `<button class="camprow${focusKey === 'c:' + c.id ? ' on' : ''}${focusKey && focusKey !== 'c:' + c.id ? ' off' : ''}" data-fk="c:${c.id}" style="--c:${c.c}"><i class="dot"></i><span class="n">${esc(c.name)}</span><b>${t[c.id]}</b></button>`).join('');
+    $('campTable').innerHTML = rows; hemi(seq);
+  }
+  function hemi(seq) {
     const svg = $('hemi'); svg.innerHTML = ''; const N = 1000, rows = 16, cx = 310, cy = 318, r0 = 105, r1 = 300, seats = [];
     const radii = Array.from({ length: rows }, (_, i) => r0 + (r1 - r0) * i / (rows - 1)), sum = radii.reduce((a, b) => a + b, 0);
     let left = N; radii.forEach((r, i) => { const n = i === rows - 1 ? left : Math.round(N * r / sum); left -= n; for (let k = 0; k < n; k++) seats.push({ a: Math.PI * (1 - (n === 1 ? .5 : k / (n - 1))), r }); });
     seats.sort((x, y) => y.a - x.a || x.r - y.r);
-    const seq = []; CAMPS.forEach(c => { for (let i = 0; i < out.tot[c.id]; i++) seq.push(c); });
     const rad = (r1 - r0) / (rows - 1) * 0.36;
-    seats.forEach((s, i) => { const c = seq[i] || CAMP.vac; const el = svgEl('circle', { cx: (cx + s.r * Math.cos(s.a)).toFixed(1), cy: (cy - s.r * Math.sin(s.a)).toFixed(1), r: rad.toFixed(1), fill: c.c }, svg); if (focusCamp && focusCamp !== c.id) el.setAttribute('opacity', .2); });
+    seats.forEach((s, i) => { const q = seq[i] || { color: CAMP.vac.c, p: '', r: '', c: '' }; const el = svgEl('circle', { cx: (cx + s.r * Math.cos(s.a)).toFixed(1), cy: (cy - s.r * Math.sin(s.a)).toFixed(1), r: rad.toFixed(1), fill: q.color }, svg); if (!matchFK(focusKey, { p: q.p, r: q.r, c: q.c })) el.setAttribute('opacity', .2); });
     const t = svgEl('text', { x: cx, y: cy - 20, 'text-anchor': 'middle', fill: 'var(--tx)', style: 'font:700 30px var(--f-display)' }, svg); t.textContent = (1000 - out.tot.vac) + ' seated';
   }
+  function setFK(k) { focusKey = focusKey === k ? null : k; focus = focusKey && focusKey.startsWith('p:Russia|') ? focusKey.slice(9) : null; renderSeatTable(); renderTop(); recolor(); renderRegions(); }
   function repTable() {
     const rows = Object.values(out.reps).sort((a, b) => (b.fs + b.ls) - (a.fs + a.ls));
     $('repTable').innerHTML = `<tr><th class="l">Republic</th><th>FPTP</th><th>List</th><th>Total</th><th class="l">Seats by camp</th><th class="l">Largest party</th></tr>` + rows.map(Q => {
@@ -312,7 +340,8 @@
     }).join('');
   }
   $('repTable').onclick = e => { const r = e.target.closest('tr.rr'); if (r) openRep(r.dataset.r); };
-  $('campTable').onclick = e => { const b = e.target.closest('[data-camp]'); if (b) { focusCamp = focusCamp === b.dataset.camp ? null : b.dataset.camp; renderTop(); recolor(); } };
+  $('campTable').onclick = e => { const b = e.target.closest('[data-fk]'); if (b) setFK(b.dataset.fk); };
+  $('hemiSeg').onclick = e => { const v = e.target.dataset.by; if (!v) return; hemiBy = v; focusKey = null; focus = null; document.querySelectorAll('#hemiSeg button').forEach(x => x.setAttribute('aria-pressed', x === e.target)); renderSeatTable(); renderTop(); recolor(); renderRegions(); };
   function renderSeatTable() {
     const rows = state.parties.map(p => ({ p, v: res.national[p.id], s: res.seats[p.id] })).filter(r => r.v > 0.0005 || r.s.total > 0).sort((a, b) => b.s.total - a.s.total || b.v - a.v);
     $('seatTable').innerHTML = `<tr><th>Party</th><th>List</th><th>List seats</th><th>FPTP</th><th>Total</th></tr>` + rows.map(r =>
@@ -321,8 +350,8 @@
   }
   $('seatTable').addEventListener('click', e => { const tr = e.target.closest('tr.prt'); if (tr) setFocus(tr.dataset.p); });
   $('seatTable').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { const tr = e.target.closest('tr.prt'); if (tr) { e.preventDefault(); setFocus(tr.dataset.p); } } });
-  function setFocus(id) { focus = focus === id ? null : id; focusCamp = null; renderSeatTable(); renderTop(); recolor(); renderRegions(); }
-  $('reset').onclick = () => { if (!confirm('Reset parties, alliances, dials and all-union choices to the starting point?')) return; U = { mode: 'untampered', over: {}, edits: {} }; state = fresh(state.variant); focus = focusCamp = null; renderPresets(); renderShares(); renderAlliances(); syncDials(); schedule(); };
+  function setFocus(id) { setFK('p:Russia|' + id); }
+  $('reset').onclick = () => { if (!confirm('Reset parties, alliances, dials and all-union choices to the starting point?')) return; U = { mode: 'untampered', over: {}, edits: {} }; state = fresh(state.variant); focus = null; focusKey = null; renderPresets(); renderShares(); renderAlliances(); syncDials(); schedule(); };
 
   /* ---------- map ---------- */
   const D = Object.fromEntries(G.districts.map(d => [d.n, d]));
@@ -354,13 +383,32 @@
       const sc = near[near.length - 1].d || 1, pts = near.map(o => Object.assign(o.t.slice(), { w: 1 / (o.d / sc + 0.15) }));
       const a = solve(2, pts), b = solve(3, pts); return [a[0] * c[0] + a[1] * c[1] + a[2], b[0] * c[0] + b[1] * c[1] + b[2]]; };
     const occ = new Set(ALL_N.map(n => G.tiles[n].join(',')));
-    const groups = [];
-    MAP.entries.forEach(e => { if (e.rep !== 'Russia') { const b = bbox(e.d); groups.push({ rep: e.rep, ids: e.blocks, c: [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] }); } });
-    const bl = MAP.outlines.find(o => o.rep === 'BLR'); if (bl) { const b = bbox(bl.d); groups.push({ rep: 'BLR', ids: Array.from({ length: 16 }, () => null), c: [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] }); }
-    const placed = [];
-    groups.forEach(g => { const [tx, ty] = where(g.c);
-      g.ids.forEach(id => { let best = null, bd = 1e9; for (let R = 0; R < 60 && !best; R++) { for (let dx = -R; dx <= R; dx++) for (let dy = -R; dy <= R; dy++) { if (Math.max(Math.abs(dx), Math.abs(dy)) !== R) continue; const x = Math.round(tx) + dx, y = Math.round(ty) + dy; if (occ.has(x + ',' + y)) continue; const d = (x - tx) ** 2 + (y - ty) ** 2; if (d < bd) { bd = d; best = [x, y]; } } }
-        occ.add(best.join(',')); placed.push({ rep: g.rep, id, x: best[0], y: best[1] }); }); });
+    // each republic becomes a patch of tiles shaped like the republic (one tile per block, laid on a grid fitted to its outline),
+    // then the patch is dropped at its geographic spot next to the Russian tiles, shifted to the nearest free cells
+    const parseRings = d => d.split('M').filter(Boolean).map(r => r.replace('Z', '').split('L').map(q => q.split(',').map(Number)));
+    const inRings = (rings, x, y) => { let c = false; for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, yi] = r[i], [xj, yj] = r[j]; if (((yi > y) !== (yj > y)) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+    const gr_ = {}; MAP.entries.forEach(e => { if (e.rep !== 'Russia') (gr_[e.rep] = gr_[e.rep] || []).push({ ids: e.blocks, rings: parseRings(e.d) }); });
+    const blo = MAP.outlines.find(o => o.rep === 'BLR'); if (blo) gr_.BLR = [{ ids: Array.from({ length: 16 }, () => null), rings: parseRings(blo.d) }];
+    const patches = Object.entries(gr_).map(([rep, ens]) => {
+      const n = ens.reduce((a, e) => a + e.ids.length, 0), pts = ens.flatMap(e => e.rings.flat()), bb = [Math.min(...pts.map(q => q[0])), Math.min(...pts.map(q => q[1])), Math.max(...pts.map(q => q[0])), Math.max(...pts.map(q => q[1]))];
+      let g = Math.sqrt((bb[2] - bb[0]) * (bb[3] - bb[1]) / n), cells = [];
+      for (let it = 0; it < 150; it++) { cells = []; for (let x = bb[0] + g / 2; x < bb[2]; x += g) for (let y = bb[1] + g / 2; y < bb[3]; y += g) { const ei = ens.findIndex(en => inRings(en.rings, x, y)); if (ei >= 0) cells.push({ x, y, ei, used: false }); } if (cells.length >= n) break; g *= 0.96; }
+      const items = [];
+      ens.map((en, ei) => ({ en, ei })).sort((a, b) => b.en.ids.length - a.en.ids.length).forEach(({ en, ei }) => {
+        const mine = cells.filter(c => c.ei === ei), pb = en.rings.flat(), cen = mine.length ? [mine.reduce((a, c) => a + c.x, 0) / mine.length, mine.reduce((a, c) => a + c.y, 0) / mine.length] : [(Math.min(...pb.map(q => q[0])) + Math.max(...pb.map(q => q[0]))) / 2, (Math.min(...pb.map(q => q[1])) + Math.max(...pb.map(q => q[1]))) / 2];
+        const cand = cells.filter(c => !c.used).sort((a, b) => ((a.ei === ei ? 0 : 1e12) + (a.x - cen[0]) ** 2 + (a.y - cen[1]) ** 2) - ((b.ei === ei ? 0 : 1e12) + (b.x - cen[0]) ** 2 + (b.y - cen[1]) ** 2));
+        en.ids.forEach((id, k) => { const c = cand[k]; if (c) { c.used = true; items.push({ id, ix: Math.floor((c.x - bb[0]) / g), iy: Math.floor((c.y - bb[1]) / g) }); } });
+      });
+      const mx = Math.min(...items.map(i => i.ix)), my = Math.min(...items.map(i => i.iy)); items.forEach(i => { i.ix -= mx; i.iy -= my; });
+      return { rep, items, w: Math.max(...items.map(i => i.ix)) + 1, h: Math.max(...items.map(i => i.iy)) + 1, c: [(bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2] };
+    }).sort((a, b) => b.items.length - a.items.length);
+    const placed = [], labels = [];
+    patches.forEach(pa => {
+      const [tx, ty] = where(pa.c), wx = Math.round(tx - pa.w / 2), wy = Math.round(ty - pa.h / 2); let best = null;
+      for (let R = 0; R < 90 && !best; R++) { let bd = 1e9; for (let dx = -R; dx <= R; dx++) for (let dy = -R; dy <= R; dy++) { if (Math.max(Math.abs(dx), Math.abs(dy)) !== R) continue; if (pa.items.every(i => !occ.has((wx + dx + i.ix) + ',' + (wy + dy + i.iy)))) { const d = dx * dx + dy * dy; if (d < bd) { bd = d; best = [wx + dx, wy + dy]; } } } }
+      pa.items.forEach(i => { occ.add((best[0] + i.ix) + ',' + (best[1] + i.iy)); placed.push({ rep: pa.rep, id: i.id, x: best[0] + i.ix, y: best[1] + i.iy }); });
+      labels.push({ rep: pa.rep, x: best[0] + pa.w / 2, y: best[1] + pa.h / 2 });
+    });
     const allx = [...ALL_N.map(n => G.tiles[n][0]), ...placed.map(t => t.x)], ally = [...ALL_N.map(n => G.tiles[n][1]), ...placed.map(t => t.y)];
     const ox = Math.min(...allx), oy = Math.min(...ally), tcols = Math.max(...allx) - ox + 1, trows = Math.max(...ally) - oy + 1;
     const ts = svgEl('svg', { id: 'tileSvg', viewBox: `0 0 ${tcols * PITCH + 8} ${trows * PITCH + 8}`, style: 'display:none' }, null); box.appendChild(ts);
@@ -369,6 +417,7 @@
     blockRects = [];
     placed.forEach(t => { const r = svgEl('rect', { x: 4 + (t.x - ox) * PITCH, y: 4 + (t.y - oy) * PITCH, width: C, height: C, rx: 4, class: 't' }, ts); r.dataset.rep = t.rep; r.__b = t.id; blockRects.push(r);
       const tx = svgEl('text', { x: 4 + (t.x - ox) * PITCH + C / 2, y: 4 + (t.y - oy) * PITCH + C / 2 }, ts); tx.textContent = t.id == null ? '' : t.id; });
+    labels.forEach(l => { const t = svgEl('text', { x: 4 + (l.x - ox) * PITCH, y: 4 + (l.y - oy) * PITCH, class: 'rl' }, ts); t.textContent = l.rep; });
     const z = document.createElement('div'); z.className = 'zoom'; z.id = 'zoomctl'; z.innerHTML = '<button data-z="in" aria-label="Zoom in">+</button><button data-z="out" aria-label="Zoom out">−</button><button data-z="reset" aria-label="Reset view">⌂</button>'; box.appendChild(z);
     z.onclick = e => { const k = e.target.dataset.z; if (!k) return; if (k === 'reset') setVB({ ...full }); else zoom(k === 'in' ? 1.6 : 1 / 1.6); };
     selPath = svgEl('path', { d: '', fill: 'none', stroke: 'currentColor', 'stroke-width': 2.6, 'vector-effect': 'non-scaling-stroke', 'pointer-events': 'none' }, mapSvg);
@@ -377,7 +426,7 @@
     mapSvg.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; moved = false; });
     window.addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (!moved && Math.abs(dx) + Math.abs(dy) < 4) return; moved = true; mapSvg.classList.add('drag'); const k = vb.w / mapSvg.clientWidth; vb.x -= dx * k; vb.y -= dy * k; drag = { x: e.clientX, y: e.clientY }; applyVB(); });
     window.addEventListener('pointerup', () => { drag = null; mapSvg.classList.remove('drag'); });
-    box.addEventListener('click', e => { if (moved) { moved = false; return; } const t = e.target, n = t.dataset && t.dataset.n; if (n) openSheet(+n); else if (t.dataset && t.dataset.rep) openRep(t.dataset.rep); });
+    box.addEventListener('click', e => { if (moved) { moved = false; return; } const t = e.target, n = t.dataset && t.dataset.n; if (n) openSheet(+n); else if (t.dataset && t.dataset.rep) { if (t.__b != null) openBlock(t.dataset.rep, t.__b); else openRep(t.dataset.rep); } });
     const tip = $('tip');
     box.addEventListener('pointermove', e => {
       const t = e.target, ds = t.dataset || {}; if (drag || !res || (!ds.n && !ds.rep && !ds.tipx)) { tip.classList.remove('on'); return; }
@@ -399,36 +448,63 @@
   $('viewSeg').onclick = e => { const v = e.target.dataset.view; if (!v) return; view = v; document.querySelectorAll('#viewSeg button').forEach(x => x.setAttribute('aria-pressed', x === e.target)); $('mapSvg').style.display = v === 'map' ? '' : 'none'; $('tileSvg').style.display = v === 'tiles' ? '' : 'none'; $('zoomctl').style.display = v === 'map' ? '' : 'none'; };
 
   $('colSeg').onclick = e => { const v = e.target.dataset.col; if (!v) return; colorBy = v; document.querySelectorAll('#colSeg button').forEach(x => x.setAttribute('aria-pressed', x === e.target)); recolor(); };
+  const ZOOMS = { all: null, Russia: 'Russia', west: ['UKR', 'BLR', 'MDA'], baltic: ['EST', 'LVA', 'LTU'], cauc: ['GEO', 'ARM', 'AZE'], cent: ['KAZ', 'UZB', 'TJK', 'KGZ', 'TKM'] };
+  function repBox(reps) { let b = [1e9, 1e9, -1e9, -1e9]; const add = d => { const q = bbox(d); b = [Math.min(b[0], q[0]), Math.min(b[1], q[1]), Math.max(b[2], q[2]), Math.max(b[3], q[3])]; };
+    if (reps === 'Russia') add(G.country); else reps.forEach(r => { MAP.entries.filter(e => e.rep === r).forEach(e => add(e.d)); if (r === 'BLR') MAP.outlines.filter(o => o.rep === 'BLR').forEach(o => add(o.d)); }); return b; }
+  $('zoomSeg').onclick = e => { const k = e.target.dataset.zoom; if (!k) return; $('viewSeg').querySelector('[data-view=map]').click(); if (!ZOOMS[k]) setVB({ ...full }); else zoomToBox(repBox(ZOOMS[k])); };
   function recolor() {
     const RP = out.reps.Russia.parties;
     res.districts.forEach(d => {
       const p = d.credited ? P(d.credited) : null, camp = p && RP[p.id] ? RP[p.id].camp : 'ind';
-      const color = colorBy === 'party' ? (p ? p.color : 'var(--track)') : (p ? CAMP[camp].c : 'var(--track)');
-      const dim = focus ? (!p || p.id !== focus) : focusCamp ? camp !== focusCamp : false;
+      const color = !p ? 'var(--track)' : colorBy === 'party' ? p.color : CAMP[camp].c;
+      const dim = !matchFK(focusKey, { p: p ? 'Russia|' + p.id : '', r: 'Russia', c: camp });
       [paths[d.n], rects[d.n]].forEach(el => { if (!el) return; el.setAttribute('fill', color); el.classList.toggle('dim', dim); el.classList.toggle('alli', d.viaAlliance); });
     });
     const paint = (el, Q, ids) => {
-      const w = ids.map(b => (Q.blocks.find(x => x.id === b) || {}).win).filter(Boolean), camp = w.length ? mapCamp(w.map(k => pcamp(Q.rep, k))) : 'vac';
-      el.setAttribute('fill', CAMP[camp].c); el.classList.toggle('dim', focus ? true : focusCamp ? camp !== focusCamp : false);
+      const w = ids.map(b => (Q.blocks.find(x => x.id === b) || {}).win).filter(Boolean), cnt = {}; w.forEach(k => { cnt[k] = (cnt[k] || 0) + 1; });
+      const lead = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0], camp = lead ? pcamp(Q.rep, lead[0]) : 'vac';
+      el.setAttribute('fill', !lead ? CAMP.vac.c : colorBy === 'party' ? pcolor(Q.rep, lead[0]) : CAMP[camp].c);
+      el.classList.toggle('dim', !(focusKey ? w.some(k => matchFK(focusKey, { p: Q.rep + '|' + k, r: Q.rep, c: pcamp(Q.rep, k) })) || (!w.length && matchFK(focusKey, { p: '', r: Q.rep, c: 'vac' })) : true));
     };
     entryEls.forEach(el => paint(el, out.reps[el.__e.rep], el.__e.blocks));
     blockRects.forEach(el => paint(el, out.reps[el.dataset.rep], el.__b == null ? [] : [el.__b]));
     const counts = {}; res.districts.forEach(d => { if (d.credited) counts[d.credited] = (counts[d.credited] || 0) + 1; });
     $('legend').innerHTML = colorBy === 'party'
-      ? Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([id, c]) => `<button class="chipbtn" data-p="${id}" aria-pressed="${focus === id}"><i class="dot" style="--c:${P(id).color}"></i>${esc(P(id).name)} <b class="num">${c}</b></button>`).join('') + '<span class="tag" style="align-self:center">Other republics are coloured by camp</span>'
-      : CAMPS.filter(c => out.tot[c.id] > 0).map(c => `<button class="chipbtn" data-camp="${c.id}" aria-pressed="${focusCamp === c.id}"><i class="dot" style="--c:${c.c}"></i>${esc(c.name)}</button>`).join('');
+      ? '<span class="tag" style="align-self:center">Colours match the parliament above. Click a party in the seat list to isolate it here.</span>'
+      : CAMPS.filter(c => out.tot[c.id] > 0).map(c => `<button class="chipbtn" data-fk="c:${c.id}" aria-pressed="${focusKey === 'c:' + c.id}"><i class="dot" style="--c:${c.c}"></i>${esc(c.name)}</button>`).join('');
   }
-  $('legend').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.p) setFocus(b.dataset.p); else if (b.dataset.camp) { focusCamp = focusCamp === b.dataset.camp ? null : b.dataset.camp; focus = null; renderSeatTable(); renderTop(); recolor(); } });
+  $('legend').addEventListener('click', e => { const b = e.target.closest('button'); if (b && b.dataset.fk) setFK(b.dataset.fk); });
 
   /* ---------- republic sheet ---------- */
-  function openRep(rep) { sel = null; selRep = rep; if (selPath) selPath.setAttribute('d', ''); openRepBody(rep); $('sheet').classList.add('open'); }
+  function openRep(rep) { sel = null; selBlock = null; selRep = rep; if (selPath) selPath.setAttribute('d', ''); openRepBody(rep); $('sheet').classList.add('open'); }
   function repOutHtml(rep) {
     const Q = out.reps[rep], r = UD.republics[rep]; if (Q.vacant) return '';
     let h = `<table><tr><th>Party</th><th>Vote</th><th>FPTP</th><th>List</th></tr>` + Object.values(Q.parties).sort((a, b) => b.share - a.share).slice(0, 16).map(p => `<tr><td><i class="dotc" style="--c:${rep === 'Russia' ? p.color : CAMP[p.camp].c}"></i> ${esc(p.name)}</td><td>${(p.share * 100).toFixed(1)}%</td><td>${p.fptp}</td><td>${p.list}</td></tr>`).join('') + `</table>`;
-    if (r) h += `<h3 style="margin:14px 0 0;font-size:14px">Blocks</h3><table><tr><th>Block</th><th>Winner</th></tr>` + Q.blocks.map(b => `<tr><td>${b.id}. ${esc((b.units || []).slice(0, 2).join(', '))}${(b.units || []).length > 2 ? '…' : ''}</td><td>${b.win ? esc(pname(rep, b.win)) + ' ' + (b.margin * 100).toFixed(0) + '%' : '—'}</td></tr>`).join('') + `</table>`;
+    if (r) h += `<h3 style="margin:14px 0 0;font-size:14px">Blocks</h3><table><tr><th>Block</th><th>Winner</th></tr>` + Q.blocks.map(b => `<tr class="brow" data-b="${b.id}"><td>${b.id}. ${esc((b.units || []).slice(0, 2).join(', '))}${(b.units || []).length > 2 ? '…' : ''}</td><td>${b.win ? esc(pname(rep, b.win)) + ' ' + (b.margin * 100).toFixed(0) + '%' : '—'}</td></tr>`).join('') + `</table>`;
     return h;
   }
-  function refreshRep(rep) { const o = $('repOut'); if (o && $('sheet').classList.contains('open')) o.innerHTML = repOutHtml(rep); }
+  function refreshRep(rep) { const o = $('repOut'); if (o && $('sheet').classList.contains('open')) { o.innerHTML = repOutHtml(rep); o.querySelectorAll('tr.brow').forEach(tr => { tr.onclick = () => openBlock(rep, +tr.dataset.b); }); } }
+  /* ---------- block sheet: a block's ideological profile decides how it votes for any party ---------- */
+  function idealOf(rep, b) { if (b.ideal) return b.ideal; const o = [0, 0, 0, 0]; let t = 0; for (const k in b.L) { if (customOf(rep, k)) continue; const ps = posOf(rep, k); t += b.L[k]; for (let a = 0; a < 4; a++) o[a] += b.L[k] * ps[a]; } return o.map(x => t ? x / t : 50); }
+  function blockOutHtml(rep, id) {
+    const Q = out.reps[rep], b = Q.blocks.find(x => x.id === id); if (!b) return '';
+    const L = Object.entries(b.L).sort((a, c) => c[1] - a[1]).filter(x => x[1] > 0.004).slice(0, 10), top = L[0] ? L[0][1] : 1;
+    return `<div class="winner" style="--c:${b.win ? pcolor(rep, b.win) : 'var(--track)'}"><span style="opacity:.85;font-size:12px">Projected winner</span><b>${b.win ? esc(pname(rep, b.win)) : '—'}</b>${b.win ? 'leads with ' + (b.margin * 100).toFixed(0) + '% of the list vote' : ''}</div>` + L.map(([k, v]) => `<div class="hbar" style="--c:${pcolor(rep, k)}"><span>${esc(pname(rep, k))}</span><div class="t"><i style="width:${(v / top * 100).toFixed(0)}%"></i></div><span class="num">${(v * 100).toFixed(1)}%</span></div>`).join('');
+  }
+  function refreshBlock() { const o = $('blkOut'); if (o && selBlock != null) o.innerHTML = blockOutHtml(selRep, selBlock); }
+  function openBlock(rep, id) {
+    sel = null; selRep = rep; selBlock = id; if (selPath) selPath.setAttribute('d', ''); const Q = out.reps[rep], b = Q.blocks.find(x => x.id === id); if (!b) return;
+    const e = ED(rep), ov = !!(e && e.bpos && e.bpos[id]), id_ = idealOf(rep, b);
+    $('sheetBody').innerHTML = `<button class="btn" id="blkBack">← ${esc(Q.name)}</button><div class="tag" style="margin-top:10px">Block ${id}${b.capital ? ' · capital' : ''}</div><h3>${esc((b.units || []).slice(0, 3).join(', '))}${(b.units || []).length > 3 ? '…' : ''}</h3>
+      <div class="statline">${(b.w * 100).toFixed(1)}% of ${esc(Q.name)}'s voters · 1 FPTP seat</div>
+      <h3 style="margin:14px 0 4px;font-size:14px">Ideological affinity</h3><p class="note" style="margin:0 0 8px">Where this block's voters stand. Parties closer to it win more of its vote when you add or move parties.${b.capital && !ov ? ' Capital blocks lean a little more liberal and outward-looking by default (my assumption, only where no regional vote data exists).' : ''}${ov ? ' <b>Set by you.</b>' : ''}</p>
+      <div id="blkAx">${AX.map((a, i) => `<div class="axfield"><span>${a.label}</span><input type="range" min="0" max="100" data-a="${i}" value="${Math.round(id_[i])}"><span id="bav${i}">${Math.round(id_[i])}</span><small>${esc(a.lo)} ↔ ${esc(a.hi)}</small></div>`).join('')}</div>
+      <button class="btn" id="blkReset"${ov ? '' : ' disabled'}>Reset to the data</button>
+      <h3 style="margin:14px 0 6px;font-size:14px">Vote in this block</h3><div id="blkOut">${blockOutHtml(rep, id)}</div>`;
+    $('sheet').classList.add('open'); $('blkBack').onclick = () => openRep(rep);
+    $('blkAx').oninput = ev => { const a = ev.target.dataset.a; if (a == null) return; const ee = (U.edits[rep] = U.edits[rep] || {}); ee.bpos = ee.bpos || {}; if (!ee.bpos[id]) ee.bpos[id] = idealOf(rep, out.reps[rep].blocks.find(x => x.id === id)).map(Math.round); ee.bpos[id][+a] = +ev.target.value; $('bav' + a).textContent = ev.target.value; $('blkReset').disabled = false; schedule(); };
+    $('blkReset').onclick = () => { const ee = ED(rep); if (ee && ee.bpos) delete ee.bpos[id]; schedule(); setTimeout(() => openBlock(rep, id), 60); };
+  }
   function editRows(rep) {
     const Q = out.reps[rep];
     return Object.values(Q.parties).sort((a, b) => b.share - a.share).map(p => `<div class="prow" style="--c:${CAMP[p.camp].c}" data-k="${esc(p.id)}"><span class="nm"><i class="dot"></i><span>${esc(p.name)}</span>${customOf(rep, p.id) ? '<span class="newtag">NEW</span>' : ''}<span class="ed"><button data-act="edit" title="Edit ideology" aria-label="Edit ${esc(p.name)}">✎</button>${customOf(rep, p.id) ? '<button data-act="del" title="Remove party" aria-label="Remove">✕</button>' : ''}</span></span>
@@ -444,6 +520,7 @@
         <button class="btn wide" id="repAdd">＋ Add a party</button><button class="btn wide" id="repReset"${Q.edited ? '' : ' disabled'}>Reset this republic's edits</button><div id="repOut" style="margin-top:12px">${repOutHtml(rep)}</div>`;
     }
     $('sheetBody').innerHTML = h;
+    $('sheetBody').querySelectorAll('tr.brow').forEach(tr => { tr.onclick = () => openBlock(rep, +tr.dataset.b); });
     const vs = $('vsel'); if (vs) vs.onchange = () => { U.over[rep] = vs.value; const e = ED(rep); if (e) delete e.shares; schedule(); setTimeout(() => openRepBody(rep), 60); };
     const ed = $('repEdit'); if (!ed) return;
     const E_ = () => (U.edits[rep] = U.edits[rep] || {});
@@ -485,8 +562,8 @@
     };
     $('partyDlg').showModal(); $('pf_name').focus();
   }
-  function openSheet(n) { selRep = null; sel = n; selPath.setAttribute('d', D[n].d); renderSheet(); $('sheet').classList.add('open'); }
-  function closeSheet() { sel = null; selRep = null; if (selPath) selPath.setAttribute('d', ''); $('sheet').classList.remove('open'); }
+  function openSheet(n) { selRep = null; selBlock = null; sel = n; selPath.setAttribute('d', D[n].d); renderSheet(); $('sheet').classList.add('open'); }
+  function closeSheet() { sel = null; selRep = null; selBlock = null; if (selPath) selPath.setAttribute('d', ''); $('sheet').classList.remove('open'); }
   /* ---------- regions ---------- */
   const topN = (share, n = 3) => share.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]).slice(0, n);
   const posbar = v => `<span class="pos"><i style="left:${clamp(v, 2, 98).toFixed(0)}%"></i></span>${v.toFixed(0)}`;

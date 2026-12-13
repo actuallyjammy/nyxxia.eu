@@ -22,3 +22,6 @@ button.camprow:hover,button.camprow.on{background:var(--surface2)}button.camprow
 .mapbox rect.t.dim{opacity:.2}
 .sheet .field{display:block;font-size:12px;color:var(--mut)}
 .mapbox #tileSvg{max-height:none}
+#campTable{max-height:340px;overflow:auto}.camprow small{min-width:0;margin-left:4px;text-align:left}
+.mapbox text.rl{fill:#fff;stroke:rgba(0,0,0,.55);stroke-width:3px;paint-order:stroke;font:700 13px var(--f-body);text-anchor:middle;pointer-events:none}
+.pill[data-zoom]{font-size:12px}
