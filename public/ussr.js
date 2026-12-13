@@ -227,7 +227,7 @@
   $('importRu').onclick = () => {
     if (!ask('Make your Russian parties global? Each one will run in every republic with the same ideology, starting at its Russian list share. They stay linked: editing a party on the Russian side changes it everywhere.')) return;
     state.parties.filter(p => !p.global && !U.globals.some(g => g.ruId === p.id) && p.share > 0.05).forEach(p => U.globals.push({ id: 'G' + p.id + Date.now().toString(36), ruId: p.id, name: p.name, short: p.short, color: p.color, pos: p.pos.slice(), share: +p.share.toFixed(2) }));
-    U.replaceNative = true; $('repl').checked = true; renderGlobals(); schedule();
+    U.replaceNative = true; $('repl').checked = true; Object.values(U.edits).forEach(e => { delete e.shares; }); renderGlobals(); schedule();
   };
   $('repl').onchange = () => { U.replaceNative = $('repl').checked; Object.values(U.edits).forEach(e => { delete e.shares; }); schedule(); };
   function openGlobalDlg(id) {
@@ -267,7 +267,7 @@
     const baseKeys = Object.keys(nt), custom = (e.custom || []).concat(U.globals), keys = baseKeys.concat(custom.map(c => c.id)), N = keys.length;
     const n0 = {}; baseKeys.forEach(k => { n0[k] = nt[k] / tv; });
     let target; const cs = custom.reduce((a, c) => a + (c.share || 0), 0) / 100;
-    if (e.shares) { const sh = k => e.shares[k] != null ? e.shares[k] : (isGlobal(k) && !U.replaceNative ? customOf(rep, k).share : 0), t = keys.reduce((a, k) => a + sh(k), 0) || 1; target = keys.map(k => sh(k) / t); }
+    if (e.shares) { const sh = k => isGlobal(k) ? (e.shares[k] != null ? e.shares[k] : customOf(rep, k).share) : (U.replaceNative && !customOf(rep, k) ? 0 : (e.shares[k] || 0)), t = keys.reduce((a, k) => a + sh(k), 0) || 1; target = keys.map(k => sh(k) / t); }
     else if (U.replaceNative && U.globals.length && U.globals.some(g => g.share > 0)) { const gs = U.globals.reduce((a, g) => a + g.share, 0); target = keys.map(k => { const c = customOf(rep, k); return c ? (isGlobal(k) ? c.share / gs : c.share / 100 * 0) : 0; }); }
     else { const f = cs > 0.6 ? 0.6 / cs : 1; target = keys.map(k => customOf(rep, k) ? customOf(rep, k).share / 100 * f : (n0[k] || 0) * (1 - Math.min(cs, 0.6))); }
     const alpha = state.alpha ?? 0.6, lam = state.lambda ?? 0.6, kappa = state.kappa ?? 1.6, pos = keys.map(k => posOf(rep, k));
@@ -335,14 +335,15 @@
     const k = rep + '|' + id; if (!pcache[k]) { const n = Object.keys(pcache).length; pcache[k] = `hsl(${((n * 137.508) % 360).toFixed(0)} ${[62, 52, 70][n % 3]}% ${[50, 40, 62, 46][n % 4]}%)`; } return pcache[k];
   }
   function allParties() {
-    const L = []; Object.values(out.reps).forEach(Q => { if (Q.vacant) return; Object.values(Q.parties).forEach(p => { const sc = p.fptp + p.list; if (sc > 0) L.push({ rep: Q.rep, id: p.id, key: Q.rep + '|' + p.id, name: p.name, repName: Q.name, color: pcolor(Q.rep, p.id), camp: p.camp, seats: sc, score: scoreOf(Q.rep, p.id) }); }); });
+    const L = []; Object.values(out.reps).forEach(Q => { if (Q.vacant) return; Object.values(Q.parties).forEach(p => { const sc = p.fptp + p.list; if (sc > 0) L.push({ rep: Q.rep, id: p.id, key: pkey(Q.rep, p.id), name: p.name, repName: Q.name, color: pcolor(Q.rep, p.id), camp: p.camp, seats: sc, score: scoreOf(Q.rep, p.id) }); }); });
     return L;
   }
+  const pkey = (rep, id) => { if (rep === 'Russia') { const g = U.globals.find(x => x.ruId === id); return g ? 'g:' + g.id : 'Russia|' + id; } return isGlobal(id) ? 'g:' + id : rep + '|' + id; };
   const matchFK = (fk, i) => !fk || (fk[0] === 'p' ? fk.slice(2) === i.p : fk[0] === 'r' ? fk.slice(2) === i.r : fk.slice(2) === i.c);
   function seatSeq() {
     const P_ = allParties(), seq = [], vac = out.tot.vac;
     const push = (x, n) => { for (let i = 0; i < n; i++) seq.push({ color: x.color, p: x.key, r: x.rep, c: x.camp }); };
-    if (hemiBy === 'party') P_.sort((a, b) => a.score - b.score || a.rep.localeCompare(b.rep)).forEach(x => push(x, x.seats));
+    if (hemiBy === 'party') P_.slice().sort((a, b) => a.score - b.score || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0) || a.rep.localeCompare(b.rep)).forEach(x => push(x, x.seats));
     else if (hemiBy === 'rep') Object.values(out.reps).filter(Q => !Q.vacant).sort((a, b) => (b.fs + b.ls) - (a.fs + a.ls)).forEach(Q => P_.filter(x => x.rep === Q.rep).sort((a, b) => a.score - b.score).forEach(x => push(x, x.seats)));
     else CAMPS.forEach(c => P_.filter(x => x.camp === c.id).sort((a, b) => a.score - b.score).forEach(x => push({ ...x, color: c.c }, x.seats)));
     for (let i = 0; i < vac; i++) seq.push({ color: CAMP.vac.c, p: 'BLR|-', r: 'BLR', c: 'vac' });
@@ -350,15 +351,16 @@
   }
   function renderTop() {
     const t = out.tot, seated = 1000 - t.vac, { seq, P_ } = seatSeq(), maj = Math.floor(seated / 2) + 1, con = Math.ceil(seated * 2 / 3);
-    const top = P_.slice().sort((a, b) => b.seats - a.seats)[0];
+    const AG = {}; P_.forEach(x => { const a = AG[x.key] = AG[x.key] || { ...x, seats: 0, reps: 0 }; a.seats += x.seats; a.reps++; }); Object.values(AG).forEach(a => { if (a.reps > 1) a.repName = a.reps + ' republics'; });
+    const top = Object.values(AG).sort((a, b) => b.seats - a.seats)[0];
     $('leadWho').innerHTML = `<i class="dot" style="--c:${top.color}"></i>Largest party`; $('leadNum').innerHTML = `${esc(top.name)} · ${top.seats}<small> of ${seated} seated (${esc(top.repName)})</small>`;
     const k = top.seats >= con ? ['Two-thirds majority', 'bad'] : top.seats >= maj ? ['Majority', 'warn'] : ['No party has a majority'+'', 'good']; $('status').textContent = k[0]; $('status').className = 'status ' + k[1];
-    $('sub').textContent = `${P_.length} parties with seats · majority ${maj} · Belarus vacant: ${t.vac}`;
+    $('sub').textContent = `${Object.keys(AG).length} parties with seats · majority ${maj} · Belarus vacant: ${t.vac}`;
     // seat bar: runs of the same group
     const runs = []; seq.forEach(x => { const key = hemiBy === 'party' ? x.p : hemiBy === 'rep' ? x.r + '|' + x.color : x.c, l = runs[runs.length - 1]; if (l && l.key === key) { l.n++; } else runs.push({ key, n: 1, x }); });
     $('seatbar').innerHTML = runs.map(r => `<i style="flex-grow:${r.n};background:${r.x.color}${matchFK(focusKey, { p: r.x.p, r: r.x.r, c: r.x.c }) ? '' : ';opacity:.2'}"></i>`).join('') + `<span class="mk" style="left:${maj / 10}%"><em>${maj}</em></span>`;
     let rows = '';
-    if (hemiBy === 'party') rows = P_.sort((a, b) => b.seats - a.seats).map(x => `<button class="camprow${focusKey === 'p:' + x.key ? ' on' : ''}${focusKey && focusKey !== 'p:' + x.key ? ' off' : ''}" data-fk="p:${esc(x.key)}" style="--c:${x.color}"><i class="dot"></i><span class="n">${esc(x.name)} <small>${esc(x.repName)}</small></span><b>${x.seats}</b></button>`).join('');
+    if (hemiBy === 'party') rows = Object.values(AG).sort((a, b) => b.seats - a.seats).map(x => `<button class="camprow${focusKey === 'p:' + x.key ? ' on' : ''}${focusKey && focusKey !== 'p:' + x.key ? ' off' : ''}" data-fk="p:${esc(x.key)}" style="--c:${x.color}"><i class="dot"></i><span class="n">${esc(x.name)} <small>${esc(x.repName)}</small></span><b>${x.seats}</b></button>`).join('');
     else if (hemiBy === 'rep') rows = Object.values(out.reps).sort((a, b) => (b.fs + b.ls) - (a.fs + a.ls)).map(Q => `<button class="camprow${focusKey === 'r:' + Q.rep ? ' on' : ''}${focusKey && focusKey !== 'r:' + Q.rep ? ' off' : ''}" data-fk="r:${Q.rep}" style="--c:${Q.vacant ? CAMP.vac.c : pcolor(Q.rep, (P_.filter(x => x.rep === Q.rep).sort((a, b) => b.seats - a.seats)[0] || {}).id)}"><i class="dot"></i><span class="n">${esc(Q.name)}</span><b>${Q.fs + Q.ls}</b></button>`).join('');
     else rows = CAMPS.filter(c => t[c.id] > 0).map(c => `<button class="camprow${focusKey === 'c:' + c.id ? ' on' : ''}${focusKey && focusKey !== 'c:' + c.id ? ' off' : ''}" data-fk="c:${c.id}" style="--c:${c.c}"><i class="dot"></i><span class="n">${esc(c.name)}</span><b>${t[c.id]}</b></button>`).join('');
     $('campTable').innerHTML = rows; hemi(seq);
@@ -372,7 +374,7 @@
     seats.forEach((s, i) => { const q = seq[i] || { color: CAMP.vac.c, p: '', r: '', c: '' }; const el = svgEl('circle', { cx: (cx + s.r * Math.cos(s.a)).toFixed(1), cy: (cy - s.r * Math.sin(s.a)).toFixed(1), r: rad.toFixed(1), fill: q.color }, svg); if (!matchFK(focusKey, { p: q.p, r: q.r, c: q.c })) el.setAttribute('opacity', .2); });
     const t = svgEl('text', { x: cx, y: cy - 20, 'text-anchor': 'middle', fill: 'var(--tx)', style: 'font:700 30px var(--f-display)' }, svg); t.textContent = (1000 - out.tot.vac) + ' seated';
   }
-  function setFK(k) { focusKey = focusKey === k ? null : k; focus = focusKey && focusKey.startsWith('p:Russia|') ? focusKey.slice(9) : null; renderSeatTable(); renderTop(); recolor(); renderRegions(); }
+  function setFK(k) { focusKey = focusKey === k ? null : k; focus = null; if (focusKey && focusKey.startsWith('p:Russia|')) focus = focusKey.slice(9); else if (focusKey && focusKey.startsWith('p:g:')) { const g = U.globals.find(x => 'g:' + x.id === focusKey.slice(2)); focus = g && g.ruId ? g.ruId : null; } renderSeatTable(); renderTop(); recolor(); renderRegions(); }
   function repTable() {
     const rows = Object.values(out.reps).sort((a, b) => (b.fs + b.ls) - (a.fs + a.ls));
     $('repTable').innerHTML = `<tr><th class="l">Republic</th><th>FPTP</th><th>List</th><th>Total</th><th class="l">Seats by camp</th><th class="l">Largest party</th></tr>` + rows.map(Q => {
@@ -476,9 +478,10 @@
         tip.innerHTML = `<b>${esc(D[ds.n].name)}</b> <span style="opacity:.7">№${ds.n}</span><br>${p ? `<i class="dot" style="--c:${p.color}"></i>${esc(p.name)}${d.viaAlliance ? ' (joint)' : ''}` : 'No candidates'}`;
         const tr = document.querySelector(`#regionTable tr[data-r="${ds.r}"]`); document.querySelectorAll('#regionTable tr.hl').forEach(x => x.classList.remove('hl')); if (tr) tr.classList.add('hl'); }
       else if (ds.tipx) tip.innerHTML = esc(ds.tipx);
-      else { const Q = out.reps[ds.rep]; let ids = t.__e ? t.__e.blocks : (t.__b != null ? [t.__b] : []); const names = {};
-        ids.forEach(b => { const w = (Q.blocks.find(x => x.id === b) || {}).win; if (w) names[pname(ds.rep, w)] = (names[pname(ds.rep, w)] || 0) + 1; });
-        tip.innerHTML = `<b>${esc(Q.name)}${t.__e && t.__e.label ? ' · ' + esc(t.__e.label) : ''}</b><br>${Q.vacant ? 'No usable vote data' : ids.length + ' block' + (ids.length === 1 ? '' : 's') + '<br>' + Object.entries(names).map(([n, c]) => `${esc(n)} ${c}`).join('<br>')}`; }
+      else { const Q = out.reps[ds.rep]; const ids = t.__e ? t.__e.blocks : (t.__b != null ? [t.__b] : []), cnt = {};
+        ids.forEach(bid => { const w = (Q.blocks.find(x => x.id === bid) || {}).win; if (w) cnt[w] = (cnt[w] || 0) + 1; });
+        const first = ids.length === 1 ? Q.blocks.find(x => x.id === ids[0]) : null, title = t.__e && t.__e.label ? Q.name + ' · ' + t.__e.label : first ? Q.name + ' · ' + ((first.units || [])[0] || '') : Q.name;
+        tip.innerHTML = `<b>${esc(title)}</b> ${ids.length === 1 ? `<span style="opacity:.7">№${ids[0]}</span>` : ids.length ? `<span style="opacity:.7">${ids.length} blocks</span>` : ''}<br>` + (Q.vacant ? 'No usable vote data' : Object.entries(cnt).sort((a, b) => b[1] - a[1]).map(([k, c]) => `<i class="dot" style="--c:${pcolor(Q.rep, k)}"></i>${esc(pname(ds.rep, k))}${c > 1 ? ' ×' + c : ''}`).join('<br>')); }
       tip.classList.add('on'); tip.style.left = Math.min(innerWidth - tip.offsetWidth - 10, e.clientX + 14) + 'px'; tip.style.top = e.clientY + 16 + 'px'; });
     box.addEventListener('pointerleave', () => { tip.classList.remove('on'); document.querySelectorAll('#regionTable tr.hl').forEach(x => x.classList.remove('hl')); });
   }
@@ -499,14 +502,14 @@
     res.districts.forEach(d => {
       const p = d.credited ? P(d.credited) : null, camp = p && RP[p.id] ? RP[p.id].camp : 'ind';
       const color = !p ? 'var(--track)' : colorBy === 'party' ? p.color : CAMP[camp].c;
-      const dim = !matchFK(focusKey, { p: p ? 'Russia|' + p.id : '', r: 'Russia', c: camp });
+      const dim = !matchFK(focusKey, { p: p ? pkey('Russia', p.id) : '', r: 'Russia', c: camp });
       [paths[d.n], rects[d.n]].forEach(el => { if (!el) return; el.setAttribute('fill', color); el.classList.toggle('dim', dim); el.classList.toggle('alli', d.viaAlliance); });
     });
     const paint = (el, Q, ids) => {
       const w = ids.map(b => (Q.blocks.find(x => x.id === b) || {}).win).filter(Boolean), cnt = {}; w.forEach(k => { cnt[k] = (cnt[k] || 0) + 1; });
       const lead = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0], camp = lead ? pcamp(Q.rep, lead[0]) : 'vac';
       el.setAttribute('fill', !lead ? CAMP.vac.c : colorBy === 'party' ? pcolor(Q.rep, lead[0]) : CAMP[camp].c);
-      el.classList.toggle('dim', !(focusKey ? w.some(k => matchFK(focusKey, { p: Q.rep + '|' + k, r: Q.rep, c: pcamp(Q.rep, k) })) || (!w.length && matchFK(focusKey, { p: '', r: Q.rep, c: 'vac' })) : true));
+      el.classList.toggle('dim', !(focusKey ? w.some(k => matchFK(focusKey, { p: pkey(Q.rep, k), r: Q.rep, c: pcamp(Q.rep, k) })) || (!w.length && matchFK(focusKey, { p: '', r: Q.rep, c: 'vac' })) : true));
     };
     entryEls.forEach(el => paint(el, out.reps[el.__e.rep], el.__e.blocks));
     blockRects.forEach(el => paint(el, out.reps[el.dataset.rep], el.__b == null ? [] : [el.__b]));
