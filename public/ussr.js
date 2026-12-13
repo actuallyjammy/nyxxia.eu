@@ -430,6 +430,9 @@
     svgEl('path', { d: G.country, fill: 'var(--surface)', stroke: 'none' }, mapSvg);
     MAP.outlines.forEach(o => { const p = svgEl('path', { d: o.d, class: 'ol' }, mapSvg); p.dataset.tipx = o.label; });
     entryEls = MAP.entries.map(e => { const p = svgEl('path', { d: e.d, class: 'rg' }, mapSvg); p.dataset.rep = e.rep; p.__e = e; return p; });
+    // underlay: fat same-colour strokes under each republic shape so the fitted outlines meet without slivers of background between them
+    const ug = svgEl('g', { 'pointer-events': 'none' }, null); mapSvg.insertBefore(ug, entryEls[0]);
+    entryEls.forEach(el => { el.__u = svgEl('path', { d: el.__e.d, 'stroke-width': 18, 'stroke-linejoin': 'round' }, ug); });
     const gd = svgEl('g', {}, mapSvg); G.districts.forEach(d => { const p = svgEl('path', { d: d.d, class: 'dist' }, gd); p.dataset.n = d.n; p.dataset.r = d.r; paths[d.n] = p; });
     const gr = svgEl('g', {}, mapSvg); G.regions.forEach(r => svgEl('path', { d: r.d, class: 'reg' }, gr));
     // tile grid: Russian districts keep their layout; every other republic's blocks are placed at their geographic position
@@ -528,8 +531,10 @@
     const paint = (el, Q, ids) => {
       const w = ids.map(b => (Q.blocks.find(x => x.id === b) || {}).win).filter(Boolean), cnt = {}; w.forEach(k => { cnt[k] = (cnt[k] || 0) + 1; });
       const lead = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0], camp = lead ? pcamp(Q.rep, lead[0]) : 'vac';
-      el.setAttribute('fill', Q.vacant ? CAMP.vac.c : axi >= 0 ? (ids.length ? ideoCol(ids.reduce((a, bid) => a + idealOf(Q.rep, Q.blocks.find(x => x.id === bid))[axi], 0) / ids.length) : CAMP.vac.c) : !lead ? CAMP.vac.c : colorBy === 'party' ? pcolor(Q.rep, lead[0]) : CAMP[camp].c);
+      const fillC = (Q.vacant ? CAMP.vac.c : axi >= 0 ? (ids.length ? ideoCol(ids.reduce((a, bid) => a + idealOf(Q.rep, Q.blocks.find(x => x.id === bid))[axi], 0) / ids.length) : CAMP.vac.c) : !lead ? CAMP.vac.c : colorBy === 'party' ? pcolor(Q.rep, lead[0]) : CAMP[camp].c);
+      el.setAttribute('fill', fillC); if (el.__u) { el.__u.setAttribute('fill', fillC); el.__u.setAttribute('stroke', fillC); }
       el.classList.toggle('dim', !(focusKey ? w.some(k => matchFK(focusKey, { p: pkey(Q.rep, k), r: Q.rep, c: pcamp(Q.rep, k) })) || (!w.length && matchFK(focusKey, { p: '', r: Q.rep, c: 'vac' })) : true));
+      if (el.__u) el.__u.style.opacity = el.classList.contains('dim') ? '.25' : '1';
     };
     entryEls.forEach(el => paint(el, out.reps[el.__e.rep], el.__e.blocks));
     blockRects.forEach(el => paint(el, out.reps[el.dataset.rep], el.__b == null ? [] : [el.__b]));

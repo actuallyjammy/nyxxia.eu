@@ -30,3 +30,4 @@ button.camprow:hover,button.camprow.on{background:var(--surface2)}button.camprow
 #globals .prow{grid-template-columns:minmax(0,1fr) auto}#globals .prow .val{white-space:nowrap}#globals .prow .val small{font-size:11px}
 #globals .prow .ed{opacity:1}
 #leadNum{font-size:38px;line-height:1.1}#leadNum small{display:block;font-size:14px;margin-top:2px}
+.mapbox .rg{stroke:rgba(8,12,24,.5);stroke-width:.6}.mapbox .rg:hover,.mapbox .rg.hl{stroke:var(--ink);stroke-width:1.8}
