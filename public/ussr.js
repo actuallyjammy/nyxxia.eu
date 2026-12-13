@@ -214,7 +214,7 @@
   }
   function update() {
     if ($('spread') && document.activeElement !== $('spread')) $('spread').value = state.spread ?? 2.5; $('v_spread').textContent = (state.spread ?? 2.5).toFixed(1) + '×';
-    syncGlobals(); res = E.run(base, state); computeUnion(); save(); syncDials(); syncShares();
+    syncGlobals(); state.ideaSpread = state.parties.some(p => p.fresh) ? (state.spread ?? 2.5) * 6 : 0; res = E.run(base, state); computeUnion(); save(); syncDials(); syncShares();
     renderModes(); renderTop(); renderSeatTable(); recolor(); renderAlliances(); renderRegions(); renderPartyCards(); repTable();
     if (sel != null) renderSheet(); else if (selRep) { if (selBlock != null) refreshBlock(); else refreshRep(selRep); }
   }
