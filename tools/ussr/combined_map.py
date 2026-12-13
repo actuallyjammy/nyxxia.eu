@@ -61,7 +61,7 @@ def draw_geom(ax,g,**kw):
 fig,ax=plt.subplots(figsize=(20,9),dpi=100); ax.set_aspect(1); ax.axis('off'); ax.set_facecolor('#0f1522'); fig.patch.set_facecolor('#0f1522')
 # not-yet-modelled republics: outline only
 GREY='#2c3548'
-for c in ('BLR','UZB','KAZ','TJK','AZE','KGZ','TKM'):
+for c in ('BLR','UZB','KAZ','TJK','KGZ','TKM'):
     g=shape(json.load(open(G+c+'-ADM0.geojson'))['features'][0]['geometry']); draw_geom(ax,g,fc=GREY,ec='#56627a',lw=0.8)
     pt=g.representative_point(); cx,cy=proj(pt.x,pt.y); cx=[cx]; cy=[cy]; lab={'LTU':'Lithuania (5)','BLR':'Belarus (16)','UZB':'Uzbekistan (65)','KAZ':'Kazakhstan (35)','TJK':'Tajikistan (19)','AZE':'Azerbaijan (18)','KGZ':'Kyrgyzstan (12)','TKM':'Turkmenistan (12)'}[c]
     ax.text(cx[0],cy[0],lab,color='#9fb0cc',fontsize=7,ha='center',va='center')
@@ -71,7 +71,7 @@ for i,d in enumerate(RG['districts']):
     addpath(ax,d['d'],fc=colorsys.hls_to_rgb(0.60,0.34+0.06*(d['n']%4),0.45),ec='#0f1522',lw=0.35)
 for r in RG['regions']: addpath(ax,r['d'],fc='none',ec='#0f1522',lw=0.9)
 # built republics
-PAL={'GEO':['#ef5350','#ff8a65','#ffb74d','#ffd54f','#fff176','#dce775','#aed581'],'MDA':['#80cbc4','#4db6ac','#26a69a','#00897b'],'EST':['#ce93d8','#ba68c8','#ab47bc'],'LVA':['#f48fb1','#ec407a','#d81b60'],'LTU':['#ffcc80','#ffb74d','#ffa726','#fb8c00','#ef6c00'],'ARM':['#90caf9','#64b5f6','#42a5f5','#1e88e5','#1565c0']}
+PAL={'GEO':['#ef5350','#ff8a65','#ffb74d','#ffd54f','#fff176','#dce775','#aed581'],'MDA':['#80cbc4','#4db6ac','#26a69a','#00897b'],'EST':['#ce93d8','#ba68c8','#ab47bc'],'LVA':['#f48fb1','#ec407a','#d81b60'],'AZE':['#a5d6a7','#81c784','#66bb6a','#4caf50'],'LTU':['#ffcc80','#ffb74d','#ffa726','#fb8c00','#ef6c00'],'ARM':['#90caf9','#64b5f6','#42a5f5','#1e88e5','#1565c0']}
 for rep,pal in PAL.items():
     bl=json.load(open(G+'../../public/ussr/geo/%s-blocks.json'%rep)) if False else json.load(open(D+'geo/%s-blocks.json'%rep))
     for k,(bid,gj) in enumerate(sorted(bl.items(),key=lambda t:int(t[0]))): draw_geom(ax,shape(gj),fc=pal[k%len(pal)],ec='#0f1522',lw=0.5)
@@ -98,7 +98,7 @@ xs=[];ys=[]
 for p in ax.patches:
     v=p.get_path().vertices if hasattr(p,'get_path') else p.get_xy(); xs+=list(v[:,0]); ys+=list(v[:,1])
 ax.set_xlim(min(xs)-50,max(xs)+50); ax.set_ylim(max(ys)+50,min(ys)-50)
-leg=[('#3a6fb0','Russia: 214 mapped districts of 225 (real outlines)'),('#8d6e63','Ukraine: 71 blocks, shown per oblast (coloured by leading party; no inner borders)'),('#ef5350','Georgia 7 · Moldova 4 · Estonia 3 · Latvia 3 · Lithuania 5 · Armenia 5 (border-snapped blocks)'),(GREY,'Outline only: the 7 republics not modelled yet')]
+leg=[('#3a6fb0','Russia: 214 mapped districts of 225 (real outlines)'),('#8d6e63','Ukraine: 71 blocks, shown per oblast (coloured by leading party; no inner borders)'),('#ef5350','Georgia 7 · Moldova 4 · Estonia 3 · Latvia 3 · Lithuania 5 · Armenia 5 · Azerbaijan 18 (border-snapped blocks)'),(GREY,'Outline only: the 7 republics not modelled yet')]
 for i,(c,t) in enumerate(leg):
     ax.add_patch(plt.Rectangle((0,0),0,0,fc=c)); ax.text(0.60,0.17-0.035*i,'■ ',color=c,transform=ax.transAxes,fontsize=11); ax.text(0.615,0.17-0.035*i,t,color='#d7deec',transform=ax.transAxes,fontsize=10)
 ax.set_title('All-union FPTP map (so far): Russia\'s real districts + republics built to date',color='white',fontsize=15)
