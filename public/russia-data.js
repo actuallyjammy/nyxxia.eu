@@ -47,6 +47,8 @@ window.RU_PRESETS = {
     shares:{UR:57.8,KPRF:13.8,LDPR:9.0,NP:8.0,SR:5.1,YAB:0,ROD:1.0,PG:1.7,CR:1.1,GA:1.2,PEN:1.3} },
   untampered: { label:'Untampered (Yabloko banned)', managed:0, inc:0.25, tact:0.4, thr:5,
     shares:{UR:35,KPRF:20,LDPR:12.5,NP:11.5,SR:6.5,YAB:0,ROD:2,PG:3,CR:3,GA:2.5,PEN:2.5} },
+  research:   { label:'Researchers\' estimate (duma.vollper.com)', managed:0, inc:-0.2, tact:0.6, thr:5,
+    shares:{UR:31.9,KPRF:18.9,LDPR:11.8,NP:5.3,SR:6.0,YAB:18.1,ROD:1.3,PG:1.5,CR:1.2,GA:1.9,PEN:0.5} },
   yabloko:    { label:'Untampered + Yabloko allowed', managed:0, inc:0.25, tact:0.6, thr:5,
     shares:{UR:30,KPRF:16,LDPR:10,NP:10,SR:5.5,YAB:18,ROD:1.5,PG:2.5,CR:2.5,GA:2,PEN:2} }
 };

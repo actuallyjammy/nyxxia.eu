@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Russia 2026 – estimated real result by district</title>
+<link rel="stylesheet" href="russia.css?v=2" />
+<link rel="stylesheet" href="russia-research.css?v=1" />
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>Russia 2026 · estimated real result by district</h1>
+    <p class="sub">214 mapped single-member districts (the 11 in occupied territories are not shown) + 225 list seats</p>
+  </div>
+  <nav><a href="russia.html">← Simulator</a></nav>
+</header>
+<main>
+  <section class="panel">
+    <h2>Scenario <small id="seedLine"></small></h2>
+    <div class="presets" id="modeSeg"></div>
+    <div class="toggles" id="toggles"></div>
+    <p class="note" id="modeNote"></p>
+  </section>
+
+  <section class="panel">
+    <h2>Seats <small id="seatTotal"></small></h2>
+    <div class="seatbar" id="seatbar"></div>
+    <div class="grid2 res">
+      <div><svg id="hemi" viewBox="0 0 620 330" role="img" aria-label="Parliament"></svg><div id="majority" class="majority"></div></div>
+      <div><table class="tbl" id="seatTable"></table></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>District map <small>click a district · scroll to zoom · drag to pan</small></h2>
+    <div class="viewbar">
+      <button class="btn on" data-view="map">Geographic</button><button class="btn" data-view="tiles">Tile grid</button>
+      <span class="sp"></span><label class="check"><input type="checkbox" id="showFlips" /> outline districts that differ from the official result</label>
+    </div>
+    <div class="mapwrap"><div id="mapbox" class="mapbox"></div><div id="detail" class="side"></div></div>
+    <div id="legend" class="legend"></div>
+  </section>
+
+  <section class="panel">
+    <h2>Regions &amp; ideological bias</h2>
+    <div class="filters"><input id="search" placeholder="Search region or district (Russian or №)…" /></div>
+    <div class="tblwrap"><table class="tbl regions" id="regionTable"></table></div>
+  </section>
+
+  <section class="panel notes">
+    <h2>About this data</h2>
+    <ul>
+      <li>District and list estimates come from the <b>duma.vollper.com</b> map (Wayback snapshot of 24 Sep 2026; data generated 23 Sep 2026), which builds on polling-station results from iditena.org. I did not get its methodology text, so what follows is my reading of its code and data, not the authors' own description.</li>
+      <li>Per district, the data holds the candidate the project recommended ("pick") and the strongest regime candidate ("power"), their vote shares at the stations the analysis trusts, and their official shares. A district is coloured by whichever of the two leads there. <b>Grey = no data.</b> Where there were no trusted stations the data falls back to the stations with the most spoiled ballots (marked <i>low confidence</i>).</li>
+      <li><b>Modes:</b> <i>Official</i> = CEC protocols; <i>Stations-only</i> = only districts where trusted-station evidence exists; <i>All stations</i> = covers ~98% of registered voters. The toggles switch list variants stored in the data: whether spoiled ballots (and the protest gain over 2021) count as Yabloko votes, an average-turnout adjustment, and an alternative fallback for 21 low-confidence districts.</li>
+      <li>"Ideological bias" per district is <b>my</b> estimate: the top-two candidates' parties are placed on my party-position scale (see the simulator) and averaged, weighted by their vote shares. It reflects those two candidates only.</li>
+      <li>Treat district colours as estimates with real uncertainty, especially the low-confidence ones.</li>
+    </ul>
+  </section>
+</main>
+<script src="russia-data.js?v=1"></script>
+<script src="russia-research-geo.js?v=1"></script>
+<script src="russia-research-data.js?v=1"></script>
+<script src="russia-research.js?v=1"></script>
+</body>
+</html>
