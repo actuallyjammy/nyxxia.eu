@@ -7,7 +7,7 @@ Within a camp the votes follow that camp's 2019 party split (default party if th
 2014 and 2019 list data are official CVK numbers; RHO, the camp mapping and the 50/50 blend are my modelling."""
 import json,os
 D=os.path.join(os.path.dirname(__file__),'..','..','public','ussr')
-RHO=0.30
+RHO=float(os.environ.get("RHO","0.30"))
 C19={'OPZZh':'OPP','OB':'OPP','SHARIY':'OPP','ES':'EURO','GOLOS':'EURO','UKS':'EURO','RPL':'POP','BAT':'BAT','SVOBODA':'NAT','SICH':'NAT','OTHER':'OTH'}
 DEF={'OPP':'OPZZh','EURO':'ES','POP':'RPL','BAT':'BAT','NAT':'SVOBODA','OTH':'OTHER'}
 u=json.load(open(os.path.join(D,'ukraine.json'))); c14=json.load(open(os.path.join(D,'ukraine-2014-camps.json')))
