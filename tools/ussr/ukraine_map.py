@@ -21,21 +21,26 @@ per={}
 for b in dj['districts']:
     for nm in b['units']:
         u=byname[nm]; per.setdefault(u['region'],{}); per[u['region']][b['id']]=per[u['region']].get(b['id'],0)+u['votes']
+# oblast level: one real shape per oblast, filled by the party leading its blocks' combined list vote; label = blocks held and who leads each
+import collections
 fig,ax=plt.subplots(figsize=(13,8.5),dpi=110); ax.set_aspect(1/math.cos(math.radians(48.5))); ax.axis('off')
-for name,g in GEO.items(): 
+for name,g in GEO.items():
     for poly in (g.geoms if hasattr(g,'geoms') else [g]): ax.add_patch(MP(list(poly.exterior.coords),fc='#e8e8e8',ec='white',lw=0.8))
-for uk,blocks in per.items():
-    g=GEO[EN[uk]]; minx,miny,maxx,maxy=g.bounds; tot=sum(blocks.values()); acc=0
-    for bid,w in sorted(blocks.items()):
-        x0=minx+(maxx-minx)*acc/tot; acc+=w; x1=minx+(maxx-minx)*acc/tot
-        part=g.intersection(box(x0,miny-1,x1,maxy+1))
-        for poly in (part.geoms if hasattr(part,'geoms') else [part]):
-            if poly.is_empty or poly.geom_type!='Polygon': continue
-            ax.add_patch(MP(list(poly.exterior.coords),fc=COL.get(lead[bid],'#999'),ec='white',lw=0.5,alpha=0.92))
-        if not part.is_empty: c=part.representative_point(); ax.text(c.x,c.y,str(bid),ha='center',va='center',fontsize=7,color='white',fontweight='bold')
-for k in ('Autonomous Republic of Crimea','Sevastopol'): pass
+avg=1/len(dj['districts']); inobl=collections.defaultdict(list)
+for b in dj['districts']:
+    for nm in b['units']: inobl[byname[nm]['region']].append(b['id'])
+for uk,ids in inobl.items():
+    ids=sorted(set(ids)); g=GEO[EN[uk]]; blk={b['id']:b for b in dj['districts']}
+    tot=collections.Counter(); w=0
+    for i in ids:
+        for p,v in blk[i]['lists']['realloc'].items(): tot[p]+=v*blk[i]['weight']
+        w+=blk[i]['weight']
+    top=max(tot,key=tot.get)
+    for poly in (g.geoms if hasattr(g,'geoms') else [g]): ax.add_patch(MP(list(poly.exterior.coords),fc=COL.get(top,'#999'),ec='white',lw=0.8,alpha=0.92))
+    c=g.representative_point(); cnt=collections.Counter(lead[i] for i in ids)
+    ax.text(c.x,c.y,'%s\n%d block%s'%(uk.replace(' область','').replace('м.',''),len(ids),'' if len(ids)==1 else 's')+'\n'+' '.join('%s%d'%(k[:3],v) for k,v in cnt.most_common()),ha='center',va='center',fontsize=6.5,color='white',fontweight='bold')
 x0,y0,x1,y1=min(g.bounds[0] for g in GEO.values()),min(g.bounds[1] for g in GEO.values()),max(g.bounds[2] for g in GEO.values()),max(g.bounds[3] for g in GEO.values()); ax.set_xlim(x0,x1); ax.set_ylim(y0,y1)
 import collections; cnt=collections.Counter(lead.values())
-ax.legend(handles=[Patch(fc=COL[p],label=f'{LAB.get(p,p)}: {cnt[p]} districts') for p in COL if cnt[p]]+[Patch(fc='#e8e8e8',label='no data (Crimea, occupied Donbas)')],loc='lower left',fontsize=9,frameon=False)
-ax.set_title('Ukraine: 71 FPTP districts (numbers = district id; strips inside an oblast are schematic)\nColour = leading party in the 2014-reallocated 2019 list vote',fontsize=12)
+ax.legend(handles=[Patch(fc=COL[p],label=f'{LAB.get(p,p)}: {cnt[p]} blocks') for p in COL if cnt[p]]+[Patch(fc='#e8e8e8',label='no data (Crimea, occupied Donbas)')],loc='lower left',fontsize=9,frameon=False)
+ax.set_title('Ukraine: 71 FPTP blocks by oblast (oblast shape = real; no block borders drawn inside an oblast)\nColour = party leading the oblast in the 2014-reallocated 2019 list vote; label = blocks held and who leads each',fontsize=12)
 plt.tight_layout(); plt.savefig(os.path.join(D,'ukraine-blocks.png')); print('ok',dict(cnt))

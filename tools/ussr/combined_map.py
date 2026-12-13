@@ -83,18 +83,22 @@ src=json.load(open(D+'ukraine.json')); dj=json.load(open(D+'districts.json'))['r
 byname={'#%d %s'%(x['n'],x['region']):x for x in src['units']}; per={}
 for b in dj['districts']:
     for nm in b['units']: u=byname[nm]; per.setdefault(u['region'],{}); per[u['region']][b['id']]=per[u['region']].get(b['id'],0)+u['votes']
-cols=['#fdd835','#fbc02d','#f9a825','#ffee58']
-for uk,blocks in per.items():
-    g=UG[EN[uk]]; minx,miny,maxx,maxy=g.bounds; tot=sum(blocks.values()); acc=0
-    for j,(bid,w) in enumerate(sorted(blocks.items())):
-        x0=minx+(maxx-minx)*acc/tot; acc+=w; x1=minx+(maxx-minx)*acc/tot
-        draw_geom(ax,g.intersection(box(x0,miny-1,x1,maxy+1)),fc=cols[(bid)%4],ec='#0f1522',lw=0.4)
+import collections
+COLU={'OPZZh':'#8d6e63','ES':'#1e88e5','BAT':'#e53935','GOLOS':'#fb8c00','SN':'#43a047','UKS':'#8e24aa'}
+blk={b['id']:b for b in dj['districts']}; inobl=collections.defaultdict(set)
+for b in dj['districts']:
+    for nm in b['units']: inobl[byname[nm]['region']].add(b['id'])
+for uk,ids in inobl.items():
+    tot=collections.Counter()
+    for i in ids:
+        for p_,v in blk[i]['lists']['realloc'].items(): tot[p_]+=v*blk[i]['weight']
+    draw_geom(ax,UG[EN[uk]],fc=COLU.get(max(tot,key=tot.get),'#999'),ec='#0f1522',lw=0.5)
 ax.autoscale_view(); ax.invert_yaxis() if False else None
 xs=[];ys=[]
 for p in ax.patches:
     v=p.get_path().vertices if hasattr(p,'get_path') else p.get_xy(); xs+=list(v[:,0]); ys+=list(v[:,1])
 ax.set_xlim(min(xs)-50,max(xs)+50); ax.set_ylim(max(ys)+50,min(ys)-50)
-leg=[('#3a6fb0','Russia: 214 mapped districts of 225 (real outlines)'),('#fdd835','Ukraine: 71 blocks (strips inside an oblast are schematic)'),('#ef5350','Georgia 7 · Moldova 4 · Estonia 3 · Latvia 3 · Lithuania 5 · Armenia 5 (border-snapped blocks)'),(GREY,'Outline only: the 7 republics not modelled yet')]
+leg=[('#3a6fb0','Russia: 214 mapped districts of 225 (real outlines)'),('#8d6e63','Ukraine: 71 blocks, shown per oblast (coloured by leading party; no inner borders)'),('#ef5350','Georgia 7 · Moldova 4 · Estonia 3 · Latvia 3 · Lithuania 5 · Armenia 5 (border-snapped blocks)'),(GREY,'Outline only: the 7 republics not modelled yet')]
 for i,(c,t) in enumerate(leg):
     ax.add_patch(plt.Rectangle((0,0),0,0,fc=c)); ax.text(0.60,0.17-0.035*i,'■ ',color=c,transform=ax.transAxes,fontsize=11); ax.text(0.615,0.17-0.035*i,t,color='#d7deec',transform=ax.transAxes,fontsize=10)
 ax.set_title('All-union FPTP map (so far): Russia\'s real districts + republics built to date',color='white',fontsize=15)
