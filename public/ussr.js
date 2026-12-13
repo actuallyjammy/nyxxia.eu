@@ -365,7 +365,7 @@
     const k = rep + '|' + id; if (!pcache[k]) { const n = Object.keys(pcache).length; pcache[k] = `hsl(${((n * 137.508) % 360).toFixed(0)} ${[62, 52, 70][n % 3]}% ${[50, 40, 62, 46][n % 4]}%)`; } return pcache[k];
   }
   function allParties() {
-    const L = []; Object.values(out.reps).forEach(Q => { if (Q.vacant) return; Object.values(Q.parties).forEach(p => { const sc = p.fptp + p.list; if (sc > 0) L.push({ rep: Q.rep, id: p.id, key: pkey(Q.rep, p.id), name: p.name, repName: Q.name, color: pcolor(Q.rep, p.id), camp: p.camp, seats: sc, score: scoreOf(Q.rep, p.id) }); }); });
+    const L = []; Object.values(out.reps).forEach(Q => { if (Q.vacant) return; Object.values(Q.parties).forEach(p => { const sc = p.fptp + p.list; if (sc > 0) L.push({ rep: Q.rep, id: p.id, key: pkey(Q.rep, p.id), name: p.name, repName: Q.name, color: pcolor(Q.rep, p.id), camp: p.camp, seats: sc, fs: p.fptp, ls: p.list, score: scoreOf(Q.rep, p.id) }); }); });
     return L;
   }
   const pkey = (rep, id) => { if (rep === 'Russia') { const g = U.globals.find(x => x.ruId === id); return g ? 'g:' + g.id : 'Russia|' + id; } return isGlobal(id) ? 'g:' + id : rep + '|' + id; };
@@ -381,9 +381,9 @@
   }
   function renderTop() {
     const t = out.tot, seated = 1000 - t.vac, { seq, P_ } = seatSeq(), maj = Math.floor(seated / 2) + 1, con = Math.ceil(seated * 2 / 3);
-    const AG = {}; P_.forEach(x => { const a = AG[x.key] = AG[x.key] || { ...x, seats: 0, reps: 0 }; a.seats += x.seats; a.reps++; }); Object.values(AG).forEach(a => { if (a.reps > 1) a.repName = a.reps + ' republics'; });
+    const AG = {}; P_.forEach(x => { const a = AG[x.key] = AG[x.key] || { ...x, seats: 0, fs: 0, ls: 0, reps: 0 }; a.seats += x.seats; a.fs += x.fs; a.ls += x.ls; a.reps++; }); Object.values(AG).forEach(a => { if (a.reps > 1) a.repName = a.reps + ' republics'; });
     const top = Object.values(AG).sort((a, b) => b.seats - a.seats)[0];
-    $('leadWho').innerHTML = `<i class="dot" style="--c:${top.color}"></i>Largest party`; $('leadNum').innerHTML = `${esc(top.name)} · ${top.seats}<small> of ${seated} seated (${esc(top.repName)})</small>`;
+    $('leadWho').innerHTML = `<i class="dot" style="--c:${top.color}"></i>Largest party`; $('leadNum').innerHTML = `${esc(top.name)} · ${top.seats}<small>${top.fs} FPTP + ${top.ls} list = ${top.seats} of ${seated} seated (${esc(top.repName)})</small>`;
     const k = top.seats >= con ? ['Two-thirds majority', 'bad'] : top.seats >= maj ? ['Majority', 'warn'] : ['No party has a majority'+'', 'good']; $('status').textContent = k[0]; $('status').className = 'status ' + k[1];
     $('sub').textContent = `${Object.keys(AG).length} parties with seats · majority ${maj} · Belarus vacant: ${t.vac}`;
     // seat bar: runs of the same group
