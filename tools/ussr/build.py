@@ -47,6 +47,19 @@ def slice_whole(units,n,tol=0.25):
                 for pp,sh in l.items(): a[pp]=a.get(pp,0)+sh*u['w']
         out.append({'id':k+1,'units':[u['name'] for u in us],'weight':round(w/W,5),'lists':{var:{pp:round(v/w,4) for pp,v in a.items()} for var,a in acc.items()},'oblasts':sorted({u.get('region') for u in us})})
     return out
+def slice_by_region(units,n):
+    """apportion n blocks over regions (largest remainder, minimum 1), then cut each region's districts into whole-district blocks.
+    No block crosses a region border (CVK numbers oblasts alphabetically, so consecutive numbers are often not neighbours)."""
+    regs={}
+    for u in units: regs.setdefault(u['region'],[]).append(u)
+    W=sum(u['w'] for u in units); q={r:sum(u['w'] for u in us)/W*n for r,us in regs.items()}
+    a={r:max(1,int(v)) for r,v in q.items()}
+    while sum(a.values())<n: r=max(q,key=lambda r:q[r]-a[r]); a[r]+=1
+    while sum(a.values())>n: r=min((r for r in a if a[r]>1),key=lambda r:q[r]-a[r]); a[r]-=1
+    out=[]
+    for r,us in regs.items():
+        for b in slice_whole(us,a[r],tol=0.5): b['id']=len(out)+1; b['weight']=round(sum(u['w'] for u in us[:0])+b['weight']*sum(u['w'] for u in us)/W,5); out.append(b)
+    return out
 R={}
 # Georgia
 g=load('georgia.json'); P=g['parties']; ge=[u for u in g['units']]; ge=[ge[-1]]+ge[:-1]  # Abroad next to Tbilisi
@@ -63,9 +76,14 @@ R['MDA']={'name':'Moldova','parties':m['parties'],'variants':['official'],'defau
 u=load('ukraine.json'); UP=sorted({p for x in u['units'] for p in x['list']})
 R['UKR']={'name':'Ukraine','parties':UP,'variants':['list2019','realloc'],'default':'realloc','units':[{'name':'#%d %s'%(x['n'],x['region']),'region':x['region'],'w':x['votes'],'lists':{'list2019':x['list'],'realloc':x['realloc']}} for x in u['units']],'quality':'official 2019 and 2014 lists; SN vote reallocated by my method (tools/ussr/ukraine_realloc.py); excludes 26 occupied districts'}
 lt=load('lithuania.json'); R['LTU']={'name':'Lithuania','parties':lt['parties'],'variants':['estimate'],'default':'estimate','units':[{'name':'#%d %s'%(x['n'],x['name']),'region':None,'w':1,'lists':{'estimate':x['list']}} for x in lt['units']],'quality':'winners and national list sourced; constituency list shares are my estimate'}
+am=load('armenia.json'); amu=[]
+for x in am['units']:
+    if x['name']=='Yerevan': amu+= [{'name':'Yerevan (west)','w':x['w']/2,'lists':{'estimate':x['list']}},{'name':'Yerevan (east)','w':x['w']/2,'lists':{'estimate':x['list']}}]
+    else: amu.append({'name':x['name'],'w':x['w'],'lists':{'estimate':x['list']}})
+R['ARM']={'name':'Armenia','parties':am['parties'],'variants':['estimate'],'default':'estimate','units':amu,'quality':'national sourced; marz shares partly EVN Report, mostly my estimate; Yerevan has no internal data so its two blocks are identical'}
 out={'seats':{'Russia':225,**SEATS},'total_fptp':500,'republics':{}}
 for k,r in R.items():
-    n=SEATS[k]; r['districts']=(slice_whole(r['units'],n) if k in ('UKR','LTU') else slice_units(r['units'],n)); r.pop('units'); r['fptp_seats']=n; out['republics'][k]=r
+    n=SEATS[k]; r['districts']=(slice_by_region(r['units'],n) if k=='UKR' else slice_whole(r['units'],n) if k=='LTU' else slice_units(r['units'],n)); r.pop('units'); r['fptp_seats']=n; out['republics'][k]=r
     print(k,n,[ (d['id'],len(d['units']),round(d['lists'][r['default']].get(r['parties'][0],0),2)) for d in r['districts']][:8])
 json.dump(out,open(os.path.join(D,'districts.json'),'w'),ensure_ascii=False)
 print(SEATS,sum(SEATS.values()))

@@ -60,6 +60,14 @@ def build_geo():
         u=byname[x]; x0=minx+(maxx-minx)*acc/tw; acc+=u['w']; x1=minx+(maxx-minx)*acc/tw
         ge.append(dict(u,geom=tbl.intersection(box(x0-1e-9,miny-1,x1+1e-9,maxy+1)) if x!='Abroad' else None,schematic=True))
     res['GEO']=ge
+    # ---- Armenia
+    A=feats('ARM-ADM1.geojson'); yb=A['Yerevan'].bounds; mid=(yb[0]+yb[2])/2; ar=[]
+    for u in R['ARM']['units']:
+        if u['name']=='Yerevan (west)': g=A['Yerevan'].intersection(box(yb[0]-1,yb[1]-1,mid,yb[3]+1))
+        elif u['name']=='Yerevan (east)': g=A['Yerevan'].intersection(box(mid,yb[1]-1,yb[2]+1,yb[3]+1))
+        else: g=A[u['name']]
+        ar.append(dict(u,geom=g,schematic=u['name'].startswith('Yerevan')))
+    res['ARM']=ar
     return res
 def adjacency(us):
     adj={i:set() for i in range(len(us))}
@@ -120,9 +128,9 @@ def render(res,out):
     import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt
     from matplotlib.patches import Polygon as MP
     pal=['#e6194b','#3cb44b','#4363d8','#f58231','#911eb4','#42d4f4','#f032e6','#bfef45','#9a6324','#469990']
-    fig,axs=plt.subplots(2,2,figsize=(15,13),dpi=110); order=['GEO','MDA','EST','LVA']
+    fig,axs=plt.subplots(3,2,figsize=(15,19),dpi=100); order=['GEO','MDA','EST','LVA','ARM']; axs.flat[5].axis('off')
     for ax,k in zip(axs.flat,order):
-        r=res[k]; ax.set_aspect(1/math.cos(math.radians(50 if k in('EST','LVA') else 44))); ax.axis('off')
+        r=res[k]; ax.set_aspect(1/math.cos(math.radians(50 if k in('EST','LVA') else 40 if k=='ARM' else 44))); ax.axis('off')
         for b in r['blocks']:
             col=pal[(b['id']-1)%len(pal)]
             for u in b['_units']:
@@ -137,6 +145,7 @@ def render(res,out):
         allg=unary_union([u['geom'] for b in r['blocks'] for u in b['_units'] if u['geom'] is not None]); x0,y0,x1,y1=allg.bounds; ax.set_xlim(x0,x1); ax.set_ylim(y0,y1)
         ttl=f"{r['name']} - {len(r['blocks'])} districts"
         if k=='MDA': ttl+="  (block %d = diaspora, no map)"%[b['id'] for b in r['blocks'] if any(u['geom'] is None for u in b['_units'])][0]
+        if k=='ARM': ttl+='  (Yerevan split schematic; regional shares mostly my estimate)'
         if k=='GEO': ttl+="  (Tbilisi strips are schematic)"
         ax.set_title(ttl,fontsize=14)
         if k=='GEO':
