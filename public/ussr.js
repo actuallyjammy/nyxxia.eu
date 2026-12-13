@@ -31,7 +31,7 @@
     official: { label: 'Official as published', blurb: 'Published results only, no corrections.', v: { GEO: 'official', UKR: 'list2019' } },
     scenario: { label: 'Illustrative: weaker ruling parties', blurb: 'My own scenario: ruling parties lose ground in AZE, KAZ, UZB, TJK, TKM. Not a measurement.', v: { GEO: 'exit', UKR: 'realloc', AZE: 'lessYAP', KAZ: 'lessRuling', UZB: 'lessRuling', TJK: 'lessRuling', TKM: 'lessRuling' } }
   };
-  let UD, IDEO, MAP, U = { mode: 'untampered', over: {}, edits: {}, globals: [] }, out = null, colorBy = 'party', focusKey = null, hemiBy = 'party', selRep = null, selBlock = null, pcache = {};
+  let UD, IDEO, MAP, U = { mode: 'untampered', over: {}, edits: {}, globals: [], replaceNative: false }, out = null, colorBy = 'party', focusKey = null, hemiBy = 'party', selRep = null, selBlock = null, pcache = {};
 
   let base = null, state = null, res = null, focus = null, sel = null, raf = 0, sortKey = 'n', sortDir = -1, view = 'map';
 
@@ -44,7 +44,7 @@
   function load() {
     try {
       const a = JSON.parse(localStorage.getItem(LS));
-      if (a && validRu(a.ru)) { if (a.u && MODES[a.u.mode]) U = { mode: a.u.mode, over: a.u.over || {}, edits: a.u.edits || {}, globals: a.u.globals || [] }; base = E.makeBase(REAL, G, a.ru.variant); return a.ru; }
+      if (a && validRu(a.ru)) { if (a.u && MODES[a.u.mode]) U = { mode: a.u.mode, over: a.u.over || {}, edits: a.u.edits || {}, globals: a.u.globals || [], replaceNative: !!a.u.replaceNative }; base = E.makeBase(REAL, G, a.ru.variant); return a.ru; }
       const o = JSON.parse(localStorage.getItem(LS_OLD)); // adopt what was saved on the old Russia page
       if (validRu(o)) { base = E.makeBase(REAL, G, o.variant); return o; }
     } catch (e) {}
@@ -199,10 +199,12 @@
 
   function schedule() { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; update(); }); }
   function syncGlobals() {
-    const ids = new Set(U.globals.map(g => g.id));
+    U.globals = U.globals.filter(g => !g.ruId || state.parties.some(x => x.id === g.ruId));
+    U.globals.forEach(g => { if (!g.ruId) return; const q = state.parties.find(x => x.id === g.ruId); g.name = q.name; g.short = q.short; g.color = q.color; g.pos = q.pos.slice(); });
+    const ids = new Set(U.globals.filter(g => !g.ruId).map(g => g.id));
     state.parties.filter(p => p.global && !ids.has(p.id)).forEach(p => { state.parties = state.parties.filter(x => x !== p); state.alliances.forEach(A => { A.members = A.members.filter(m => m !== p.id); }); state.alliances = state.alliances.filter(A => A.members.length >= 2); const tot = state.parties.reduce((a, q) => a + q.share, 0); if (tot > 0) state.parties.forEach(q => { q.share *= 100 / tot; }); });
     let added = false;
-    U.globals.forEach(g => { let p = state.parties.find(x => x.id === g.id); if (!p) { p = { id: g.id, name: g.name, short: g.short, color: g.color, pos: g.pos.slice(), share: 0, fptp: { run: 'all', bonus: 0, districts: [] }, custom: true, global: true }; state.parties.push(p); setShare(g.id, g.share); added = true; } p.name = g.name; p.short = g.short; p.color = g.color; p.pos = g.pos.slice(); });
+    U.globals.filter(g => !g.ruId).forEach(g => { let p = state.parties.find(x => x.id === g.id); if (!p) { p = { id: g.id, name: g.name, short: g.short, color: g.color, pos: g.pos.slice(), share: 0, fptp: { run: 'all', bonus: 0, districts: [] }, custom: true, global: true }; state.parties.push(p); setShare(g.id, g.share); added = true; } p.name = g.name; p.short = g.short; p.color = g.color; p.pos = g.pos.slice(); });
     if (added) { renderShares(); }
   }
   function update() {
@@ -214,11 +216,18 @@
     $('modes').innerHTML = Object.entries(MODES).map(([k, m]) => `<button data-k="${k}" aria-pressed="${U.mode === k}"><b>${esc(m.label)}</b><span>${esc(m.blurb)}</span></button>`).join('');
   }
   /* ---------- global parties: one definition, runs in every republic ---------- */
+  const pushRu = g => { if (!g.ruId) return; const q = state.parties.find(x => x.id === g.ruId); if (q) { q.name = g.name; q.short = g.short; q.color = g.color; q.pos = g.pos.slice(); } };
   function renderGlobals() {
-    $('globals').innerHTML = U.globals.length ? U.globals.map(g => `<div class="prow" style="--c:${g.color}" data-g="${g.id}"><span class="nm"><i class="dot"></i><span>${esc(g.name)}</span><span class="ed" style="opacity:1"><button data-act="edit" aria-label="Edit ${esc(g.name)}">✎</button><button data-act="del" aria-label="Remove">✕</button></span></span><span class="val"><small>${(+g.share).toFixed(1)}% to start</small></span></div>`).join('') : '<p class="empty" style="margin:0">None yet. A global party appears in Russia and in all 14 other republics.</p>';
+    $('globals').innerHTML = U.globals.length ? U.globals.map(g => `<div class="prow" style="--c:${g.color}" data-g="${g.id}"><span class="nm"><i class="dot"></i><span>${esc(g.name)}</span><span class="ed" style="opacity:1"><button data-act="edit" aria-label="Edit ${esc(g.name)}">✎</button><button data-act="del" aria-label="Remove">✕</button></span></span><span class="val"><small>${g.ruId ? 'from Russia · ' : ''}${(+g.share).toFixed(1)}% to start</small></span></div>`).join('') : '<p class="empty" style="margin:0">None yet. A global party appears in Russia and in all 14 other republics.</p>';
   }
   $('globals').onclick = e => { const b = e.target.closest('button[data-act]'); if (!b) return; const id = b.closest('.prow').dataset.g; if (b.dataset.act === 'edit') openGlobalDlg(id); else if (confirm('Remove this party everywhere?')) { U.globals = U.globals.filter(g => g.id !== id); renderGlobals(); schedule(); } };
   $('addGlobal').onclick = () => openGlobalDlg(null);
+  $('importRu').onclick = () => {
+    if (!confirm('Make your Russian parties global? Each one will run in every republic with the same ideology, starting at its Russian list share. They stay linked: editing a party on the Russian side changes it everywhere.')) return;
+    state.parties.filter(p => !p.global && !U.globals.some(g => g.ruId === p.id) && p.share > 0.05).forEach(p => U.globals.push({ id: 'G' + p.id + Date.now().toString(36), ruId: p.id, name: p.name, short: p.short, color: p.color, pos: p.pos.slice(), share: +p.share.toFixed(2) }));
+    U.replaceNative = true; $('repl').checked = true; renderGlobals(); schedule();
+  };
+  $('repl').onchange = () => { U.replaceNative = $('repl').checked; Object.values(U.edits).forEach(e => { delete e.shares; }); schedule(); };
   function openGlobalDlg(id) {
     const g = id ? U.globals.find(x => x.id === id) : { name: '', short: '', color: PALETTE[U.globals.length % PALETTE.length], pos: [50, 50, 50, 50], share: 5 }, f = $('partyForm');
     f.innerHTML = `<h2>${id ? 'Edit global party' : 'New global party'}</h2><p class="hint" style="margin-top:0">One party that runs in Russia and in every other republic, with the same ideology everywhere. It starts with the same list share in each; change a republic's share afterwards in its own panel.</p>
@@ -230,7 +239,7 @@
     $('pf_cancel').onclick = () => $('partyDlg').close();
     f.onsubmit = ev => { ev.preventDefault(); const name = $('pf_name').value.trim(); if (!name) { $('pf_name').focus(); return; }
       const v = { name, short: ($('pf_short').value.trim() || name.slice(0, 3)).toUpperCase().slice(0, 5), color: $('pf_color').value, share: clamp(+$('pf_share').value || 0, 0, 60), pos: AX.map((a, i) => +$('pf_ax' + i).value) };
-      if (id) Object.assign(g, v); else U.globals.push({ id: 'G' + Date.now().toString(36), ...v });
+      if (id) { Object.assign(g, v); pushRu(g); } else U.globals.push({ id: 'G' + Date.now().toString(36), ...v });
       $('partyDlg').close(); renderGlobals(); schedule(); };
     $('partyDlg').showModal(); $('pf_name').focus();
   }
@@ -256,8 +265,9 @@
     const baseKeys = Object.keys(nt), custom = (e.custom || []).concat(U.globals), keys = baseKeys.concat(custom.map(c => c.id)), N = keys.length;
     const n0 = {}; baseKeys.forEach(k => { n0[k] = nt[k] / tv; });
     let target; const cs = custom.reduce((a, c) => a + (c.share || 0), 0) / 100;
-    if (e.shares) { const sh = k => e.shares[k] != null ? e.shares[k] : (isGlobal(k) ? customOf(rep, k).share : 0), t = keys.reduce((a, k) => a + sh(k), 0) || 1; target = keys.map(k => sh(k) / t); }
-    else target = keys.map(k => customOf(rep, k) ? customOf(rep, k).share / 100 : (n0[k] || 0) * (1 - cs));
+    if (e.shares) { const sh = k => e.shares[k] != null ? e.shares[k] : (isGlobal(k) && !U.replaceNative ? customOf(rep, k).share : 0), t = keys.reduce((a, k) => a + sh(k), 0) || 1; target = keys.map(k => sh(k) / t); }
+    else if (U.replaceNative && U.globals.length && U.globals.some(g => g.share > 0)) { const gs = U.globals.reduce((a, g) => a + g.share, 0); target = keys.map(k => { const c = customOf(rep, k); return c ? (isGlobal(k) ? c.share / gs : c.share / 100 * 0) : 0; }); }
+    else { const f = cs > 0.6 ? 0.6 / cs : 1; target = keys.map(k => customOf(rep, k) ? customOf(rep, k).share / 100 * f : (n0[k] || 0) * (1 - Math.min(cs, 0.6))); }
     const alpha = state.alpha ?? 0.6, lam = state.lambda ?? 0.6, kappa = state.kappa ?? 1.6, pos = keys.map(k => posOf(rep, k));
     const v0 = blocks.map(b => keys.map(k => alpha * (b.L[k] || 0) + (1 - alpha) * (n0[k] || 0)));
     const ideal = v0.map(row => { const o = [0, 0, 0, 0]; let sum = 0; baseKeys.forEach((k, i) => { sum += row[i]; for (let a = 0; a < 4; a++) o[a] += row[i] * pos[i][a]; }); return o.map(x => sum ? x / sum : 50); });
@@ -381,7 +391,7 @@
   $('seatTable').addEventListener('click', e => { const tr = e.target.closest('tr.prt'); if (tr) setFocus(tr.dataset.p); });
   $('seatTable').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { const tr = e.target.closest('tr.prt'); if (tr) { e.preventDefault(); setFocus(tr.dataset.p); } } });
   function setFocus(id) { setFK('p:Russia|' + id); }
-  $('reset').onclick = () => { if (!confirm('Reset parties, alliances, dials and all-union choices to the starting point?')) return; U = { mode: 'untampered', over: {}, edits: {}, globals: [] }; state = fresh(state.variant); focus = null; focusKey = null; renderPresets(); renderShares(); renderAlliances(); syncDials(); schedule(); };
+  $('reset').onclick = () => { if (!confirm('Reset parties, alliances, dials and all-union choices to the starting point?')) return; U = { mode: 'untampered', over: {}, edits: {}, globals: [], replaceNative: false }; state = fresh(state.variant); focus = null; focusKey = null; renderPresets(); renderShares(); renderAlliances(); syncDials(); schedule(); };
 
   /* ---------- map ---------- */
   const D = Object.fromEntries(G.districts.map(d => [d.n, d]));
@@ -547,7 +557,7 @@
     else {
       h += `<label class="field" style="margin-top:10px"><span>Data variant</span><select class="sel" id="vsel">` + r.variants.map(v => `<option value="${v}"${v === Q.variant ? ' selected' : ''}>${esc(v)}</option>`).join('') + `</select></label>`; if (r.quality) h += `<p class="note">${esc(r.quality)}</p>`;
       h += `<h3 style="margin:14px 0 4px;font-size:14px">Parties and vote shares</h3><p class="note" style="margin:0 0 6px">Move a share or a party's ideology (✎) and every block here re-votes by ideological closeness to the party. Untouched republics keep their published data.</p><div id="repEdit">${editRows(rep)}</div>
-        <button class="btn wide" id="repAdd">＋ Add a party</button><button class="btn wide" id="repReset"${Q.edited ? '' : ' disabled'}>Reset this republic's edits</button><div id="repOut" style="margin-top:12px">${repOutHtml(rep)}</div>`;
+        <button class="btn wide" id="repReset"${Q.edited ? '' : ' disabled'}>Reset this republic's edits</button><div id="repOut" style="margin-top:12px">${repOutHtml(rep)}</div>`;
     }
     $('sheetBody').innerHTML = h;
     $('sheetBody').querySelectorAll('tr.brow').forEach(tr => { tr.onclick = () => openBlock(rep, +tr.dataset.b); });
@@ -565,7 +575,6 @@
     ed.onclick = ev => { const b = ev.target.closest('button[data-act]'); if (!b) return; const k = b.closest('.prow').dataset.k;
       if (b.dataset.act === 'edit') openRepParty(rep, k);
       else if (confirm('Remove this party?')) { const e = E_(); e.custom = (e.custom || []).filter(c => c.id !== k); if (e.shares) { delete e.shares[k]; const t = Object.values(e.shares).reduce((a, x) => a + x, 0); if (t > 0) Object.keys(e.shares).forEach(x => { e.shares[x] *= 100 / t; }); } schedule(); setTimeout(() => openRepBody(rep), 60); } };
-    $('repAdd').onclick = () => openRepParty(rep, null);
     $('repReset').onclick = () => { delete U.edits[rep]; schedule(); setTimeout(() => openRepBody(rep), 60); };
   }
   function openRepParty(rep, key) {
@@ -586,7 +595,7 @@
       if (!e.shares) { e.shares = {}; Object.values(Q.parties).forEach(p => { e.shares[p.id] = p.share * 100; }); } e.svar = Q.variant;
       let id = key;
       if (!key) { id = 'X' + Date.now().toString(36); e.custom = (e.custom || []).concat([{ id, name: nm, pos: np, share: sv }]); e.shares[id] = 0; }
-      else if (cu) { cu.name = nm; cu.pos = np; } else { e.pos = e.pos || {}; e.pos[key] = np; }
+      else if (cu) { cu.name = nm; cu.pos = np; pushRu(cu); } else { e.pos = e.pos || {}; e.pos[key] = np; }
       const others = Object.keys(e.shares).filter(x => x !== id), so = others.reduce((a, x) => a + e.shares[x], 0); e.shares[id] = sv; others.forEach(x => { e.shares[x] = so > 1e-9 ? e.shares[x] * (100 - sv) / so : (100 - sv) / others.length; });
       $('partyDlg').close(); schedule(); setTimeout(() => openRepBody(rep), 80);
     };
@@ -664,7 +673,7 @@
     UD = d; IDEO = i; MAP = m;
     state = load() || fresh('aavg_yab_tr');
     computeUnion0();
-    buildMap(); renderPresets(); renderGlobals(); renderShares(); syncDials(); update();
+    buildMap(); $('repl').checked = !!U.replaceNative; renderPresets(); renderGlobals(); renderShares(); syncDials(); update();
   }).catch(e => { document.querySelector('.stage').innerHTML = '<section class="card"><h2>Could not load data</h2><p class="note">' + esc(e.message) + '</p></section>'; });
   function computeUnion0() { res = E.run(base, state); computeUnion(); }
 })();
