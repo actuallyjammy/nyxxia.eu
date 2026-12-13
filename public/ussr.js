@@ -3,6 +3,8 @@
   const LS = 'ussr_lab_v1', LS_OLD = 'ru_lab_v3', THEME = 'ru_theme';
   const G = window.DUMA_GEO, REAL = window.DUMA_REAL, E = window.RUEngine, AX = window.RU_AXES, TABLE = window.RU_PARTIES;
   const $ = id => document.getElementById(id);
+  // confirm() is silently blocked (returns false at once) inside sandboxed frames such as app previews; treat an instant "no" as "yes" so buttons never look dead
+  const ask = m => { const t = performance.now(); let r = false; try { r = window.confirm(m); } catch (e) { return true; } return r || performance.now() - t < 40; };
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const pct = (x, d = 1) => (x * 100).toFixed(d) + '%';
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -96,7 +98,7 @@
   $('shares').oninput = e => { const id = e.target.dataset.s || e.target.dataset.n; if (!id) return; setShare(id, e.target.value); syncShares(e.target); schedule(); };
   $('shares').onclick = e => { const b = e.target.closest('button[data-act]'); if (!b) return; const id = b.closest('.prow').dataset.id;
     if (b.dataset.act === 'edit') openPartyDlg(id);
-    else if (confirm('Remove this party?')) { removeParty(id); } };
+    else if (ask('Remove this party?')) { removeParty(id); } };
   function removeParty(id) {
     const p = P(id); if (!p) return; if (p.global) { U.globals = U.globals.filter(g => g.id !== id); renderGlobals(); } state.parties = state.parties.filter(x => x.id !== id);
     state.alliances.forEach(A => { A.members = A.members.filter(m => m !== id); }); state.alliances = state.alliances.filter(A => A.members.length >= 2);
@@ -114,7 +116,7 @@
     ['PDD', 'Party of Direct Democracy', '#c0a060', [50, 40, 50, 75], 0.5]
   ];
   $('loadSet').onclick = () => {
-    if (!confirm('Replace the current parties (and alliances) with the "Party of Regions" set?')) return;
+    if (!ask('Replace the current parties (and alliances) with the "Party of Regions" set?')) return;
     state.parties = state.parties.filter(p => !p.custom); state.alliances = [];
     SET.forEach(([id, name, color, pos, share]) => { const p = P(id); if (!p) return; p.name = name; p.short = name.split(/\s+/).map(w => w[0]).join('').slice(0, 4).toUpperCase(); p.color = color; p.pos = pos.slice(); p.share = share; p.fptp = { run: 'all', bonus: 0, districts: [] }; });
     renderShares(); renderAlliances(); renderPartyCards(); schedule();
@@ -125,7 +127,7 @@
     Object.keys(f).forEach(k => { $('v_' + k).textContent = f[k](state[k]); const el = $(k); if (el !== skip) el.value = state[k]; el.style.setProperty('--v', ((state[k] - DIAL_MIN[k]) / (DIAL_MAX[k] - DIAL_MIN[k]) * 100).toFixed(1) + '%'); });
   }
   Object.keys(DIAL_MIN).forEach(k => { $(k).oninput = () => { state[k] = +$(k).value; syncDials($(k)); schedule(); }; });
-  $('reset').onclick = () => { if (!confirm('Reset parties, alliances and dials to the starting point?')) return; state = fresh(state.variant); renderPresets(); renderShares(); renderAlliances(); syncDials(); schedule(); };
+  $('reset').onclick = () => { if (!ask('Reset parties, alliances and dials to the starting point?')) return; state = fresh(state.variant); renderPresets(); renderShares(); renderAlliances(); syncDials(); schedule(); };
 
   /* ---------- dialogs ---------- */
   function openPartyDlg(id) {
@@ -220,10 +222,10 @@
   function renderGlobals() {
     $('globals').innerHTML = U.globals.length ? U.globals.map(g => `<div class="prow" style="--c:${g.color}" data-g="${g.id}"><span class="nm"><i class="dot"></i><span>${esc(g.name)}</span><span class="ed" style="opacity:1"><button data-act="edit" aria-label="Edit ${esc(g.name)}">✎</button><button data-act="del" aria-label="Remove">✕</button></span></span><span class="val"><small>${g.ruId ? 'from Russia · ' : ''}${(+g.share).toFixed(1)}% to start</small></span></div>`).join('') : '<p class="empty" style="margin:0">None yet. A global party appears in Russia and in all 14 other republics.</p>';
   }
-  $('globals').onclick = e => { const b = e.target.closest('button[data-act]'); if (!b) return; const id = b.closest('.prow').dataset.g; if (b.dataset.act === 'edit') openGlobalDlg(id); else if (confirm('Remove this party everywhere?')) { U.globals = U.globals.filter(g => g.id !== id); renderGlobals(); schedule(); } };
+  $('globals').onclick = e => { const b = e.target.closest('button[data-act]'); if (!b) return; const id = b.closest('.prow').dataset.g; if (b.dataset.act === 'edit') openGlobalDlg(id); else if (ask('Remove this party everywhere?')) { U.globals = U.globals.filter(g => g.id !== id); renderGlobals(); schedule(); } };
   $('addGlobal').onclick = () => openGlobalDlg(null);
   $('importRu').onclick = () => {
-    if (!confirm('Make your Russian parties global? Each one will run in every republic with the same ideology, starting at its Russian list share. They stay linked: editing a party on the Russian side changes it everywhere.')) return;
+    if (!ask('Make your Russian parties global? Each one will run in every republic with the same ideology, starting at its Russian list share. They stay linked: editing a party on the Russian side changes it everywhere.')) return;
     state.parties.filter(p => !p.global && !U.globals.some(g => g.ruId === p.id) && p.share > 0.05).forEach(p => U.globals.push({ id: 'G' + p.id + Date.now().toString(36), ruId: p.id, name: p.name, short: p.short, color: p.color, pos: p.pos.slice(), share: +p.share.toFixed(2) }));
     U.replaceNative = true; $('repl').checked = true; renderGlobals(); schedule();
   };
@@ -391,7 +393,7 @@
   $('seatTable').addEventListener('click', e => { const tr = e.target.closest('tr.prt'); if (tr) setFocus(tr.dataset.p); });
   $('seatTable').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { const tr = e.target.closest('tr.prt'); if (tr) { e.preventDefault(); setFocus(tr.dataset.p); } } });
   function setFocus(id) { setFK('p:Russia|' + id); }
-  $('reset').onclick = () => { if (!confirm('Reset parties, alliances, dials and all-union choices to the starting point?')) return; U = { mode: 'untampered', over: {}, edits: {}, globals: [], replaceNative: false }; state = fresh(state.variant); focus = null; focusKey = null; renderPresets(); renderShares(); renderAlliances(); syncDials(); schedule(); };
+  $('reset').onclick = () => { if (!ask('Reset parties, alliances, dials and all-union choices to the starting point?')) return; U = { mode: 'untampered', over: {}, edits: {}, globals: [], replaceNative: false }; state = fresh(state.variant); focus = null; focusKey = null; renderPresets(); renderShares(); renderAlliances(); syncDials(); schedule(); };
 
   /* ---------- map ---------- */
   const D = Object.fromEntries(G.districts.map(d => [d.n, d]));
@@ -574,7 +576,7 @@
     };
     ed.onclick = ev => { const b = ev.target.closest('button[data-act]'); if (!b) return; const k = b.closest('.prow').dataset.k;
       if (b.dataset.act === 'edit') openRepParty(rep, k);
-      else if (confirm('Remove this party?')) { const e = E_(); e.custom = (e.custom || []).filter(c => c.id !== k); if (e.shares) { delete e.shares[k]; const t = Object.values(e.shares).reduce((a, x) => a + x, 0); if (t > 0) Object.keys(e.shares).forEach(x => { e.shares[x] *= 100 / t; }); } schedule(); setTimeout(() => openRepBody(rep), 60); } };
+      else if (ask('Remove this party?')) { const e = E_(); e.custom = (e.custom || []).filter(c => c.id !== k); if (e.shares) { delete e.shares[k]; const t = Object.values(e.shares).reduce((a, x) => a + x, 0); if (t > 0) Object.keys(e.shares).forEach(x => { e.shares[x] *= 100 / t; }); } schedule(); setTimeout(() => openRepBody(rep), 60); } };
     $('repReset').onclick = () => { delete U.edits[rep]; schedule(); setTimeout(() => openRepBody(rep), 60); };
   }
   function openRepParty(rep, key) {
