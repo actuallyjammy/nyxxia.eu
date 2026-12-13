@@ -1,0 +1,51 @@
+#!/usr/bin/env python3
+"""Build public/ussr/districts.json: per-republic FPTP district blocks.
+Method: order the regional units geographically, then cut the ordered list into N equal-weight
+slices (a unit may be split across two slices). A district's list shares are the weighted average of
+the unit shares inside its slice. N comes from a population-proportional split of the 275 non-Russian
+district seats (Russia keeps its 225 real districts). Slicing is my modelling; the unit data is sourced."""
+import json,os
+D=os.path.join(os.path.dirname(__file__),'..','..','public','ussr')
+POP={'UKR':40,'UZB':37,'KAZ':20,'TJK':10.5,'AZE':10,'BLR':9,'KGZ':7,'TKM':7,'GEO':3.7,'ARM':3,'LTU':2.9,'MDA':2.5,'LVA':1.9,'EST':1.4}
+def hare(pop,total):
+    s=sum(pop.values()); q={k:v/s*total for k,v in pop.items()}; a={k:int(v) for k,v in q.items()}
+    for k in sorted(q,key=lambda k:q[k]-a[k],reverse=True)[:total-sum(a.values())]: a[k]+=1
+    return a
+SEATS=hare(POP,275)
+def load(n): return json.load(open(os.path.join(D,n)))
+def slice_units(units,n):
+    """units: [{'w':weight,'names':[..],'lists':{variant:{party:share}}}] in geographic order"""
+    tot=sum(u['w'] for u in units); step=tot/n; out=[]; ui=0; used=0.0
+    for k in range(n):
+        need=step; acc={}; names=[]; wsum=0
+        while need>1e-9 and ui<len(units):
+            u=units[ui]; avail=u['w']-used; take=min(avail,need)
+            for var,l in u['lists'].items():
+                a=acc.setdefault(var,{})
+                for p,s in l.items(): a[p]=a.get(p,0)+s*take
+            if take>1e-9 and u['name'] not in names: names.append(u['name'])
+            wsum+=take; need-=take; used+=take
+            if used>=u['w']-1e-9: ui+=1; used=0.0
+        out.append({'id':k+1,'units':names,'weight':round(wsum/tot,5),'lists':{var:{p:round(v/wsum,4) for p,v in a.items()} for var,a in acc.items()}})
+    return out
+R={}
+# Georgia
+g=load('georgia.json'); P=g['parties']; ge=[u for u in g['units']]; ge=[ge[-1]]+ge[:-1]  # Abroad next to Tbilisi
+R['GEO']={'name':'Georgia','parties':P,'variants':['official','exit'],'default':'exit','units':[{'name':u['name'],'w':u['w'],'lists':{'official':dict(zip(P,u['official'])),'exit':dict(zip(P,u['exit']))}} for u in ge],'quality':'regions sourced; unit weights fitted by me; exit-poll rescale is my method'}
+# Estonia
+e=load('estonia.json'); R['EST']={'name':'Estonia','parties':e['parties'],'variants':['official'],'default':'official','units':[{'name':u['name'],'w':u['seats'],'lists':{'official':u['list']}} for u in e['units']],'quality':'sourced; district names from memory'}
+# Latvia
+l=load('latvia.json'); R['LVA']={'name':'Latvia','parties':l['parties'],'variants':['official'],'default':'official','units':[{'name':u['name'],'w':u['electorate'],'lists':{'official':u['list']}} for u in l['units']],'quality':'sourced (7 parties named, rest Other)'}
+# Moldova
+m=load('moldova.json'); order=['Chișinău Municipality','Bălți Municipality','Briceni','Dondușeni','Edineț','Ocnița','Drochia','Soroca','Rîșcani','Fălești','Sîngerei','Glodeni','Florești','Șoldănești','Rezina','Orhei','Telenești','Dubăsari','Criuleni','Strășeni','Ungheni','Călărași','Nisporeni','Hîncești','Ialoveni','Anenii Noi','Leova','Basarabeasca','Cimișlia','Căușeni','Ștefan Vodă','Cahul','Cantemir','Taraclia','UTA Gagauzia','Left Bank of the Dniester','Diaspora']
+by={u['name']:u for u in m['units'] if not u['sub_unit']}; assert set(order)==set(by),set(by)^set(order)
+R['MDA']={'name':'Moldova','parties':m['parties'],'variants':['official'],'default':'official','units':[{'name':n,'w':by[n]['votes'],'lists':{'official':by[n]['list']}} for n in order],'quality':'sourced; geographic order is mine'}
+# Ukraine (2019 list; to be reallocated using 2014)
+u=load('ukraine.json'); UP=sorted({p for x in u['units'] for p in x['list']})
+R['UKR']={'name':'Ukraine','parties':UP,'variants':['list2019'],'default':'list2019','units':[{'name':'#%d %s'%(x['n'],x['region']),'w':x['votes'],'lists':{'list2019':x['list']}} for x in u['units']],'quality':'official 2019; SN wave, needs 2014 reallocation; excludes 26 occupied districts'}
+out={'seats':{'Russia':225,**SEATS},'total_fptp':500,'republics':{}}
+for k,r in R.items():
+    n=SEATS[k]; r['districts']=slice_units(r.pop('units'),n); r['fptp_seats']=n; out['republics'][k]=r
+    print(k,n,[ (d['id'],len(d['units']),round(d['lists'][r['default']].get(r['parties'][0],0),2)) for d in r['districts']][:8])
+json.dump(out,open(os.path.join(D,'districts.json'),'w'),ensure_ascii=False)
+print(SEATS,sum(SEATS.values()))
