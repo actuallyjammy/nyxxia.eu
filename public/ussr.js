@@ -297,6 +297,19 @@
       if (cands[0]) { b.win = cands[0].lead; b.margin = cands[0].raw / tot; b.gap = cands[0].p - (cands[1] ? cands[1].p : 0); if (cands[0].alliance) b.joint = cands[0].alliance; }
     });
   }
+  let GADJ = {};
+  const GLAM = 1.2;
+  function repCentre(rep) {
+    const r = UD.republics[rep], v = variantOf(rep), c = [0, 0, 0, 0, 0]; let t = 0, sv = 0, sw = 0;
+    r.districts.forEach(b => { const L = b.lists[v] || b.lists[r.default]; for (const k in L) { if (NOWIN.test(k)) continue; const ps = posOf(rep, k); t += b.weight * L[k]; for (let a = 0; a < 4; a++) c[a] += b.weight * L[k] * ps[a]; } sv += b.weight * sovBlock(rep, b); sw += b.weight; });
+    const o = c.map(x => t ? x / t : 50); o[4] = sw ? sv / sw : 50; return o;
+  }
+  function buildGlobalAdj() {
+    GADJ = {}; if (!U.globals.length) return;
+    const reps = Object.keys(UD.republics).filter(k => k !== 'BLR'), cen = {}; reps.forEach(k => { cen[k] = repCentre(k); });
+    const pw = reps.reduce((a, k) => a + POP[k], 0);
+    U.globals.forEach(g => { const pos = pd5(g.pos), f = {}; reps.forEach(k => { f[k] = Math.exp(-GLAM * E.dist2(cen[k], pos)); }); const Z = reps.reduce((a, k) => a + POP[k] * f[k], 0) / pw || 1; reps.forEach(k => { (GADJ[k] = GADJ[k] || {})[g.id] = f[k] / Z; }); });
+  }
   function modelRep(rep, blocks, nt, tv, v, e) {
     const baseKeys = Object.keys(nt), custom = (e.custom || []).concat(U.globals), keys = baseKeys.concat(custom.map(c => c.id)), N = keys.length;
     const n0 = {}; baseKeys.forEach(k => { n0[k] = nt[k] / tv; });
@@ -304,6 +317,8 @@
     if (e.shares) { const sh = k => isGlobal(k) ? (e.shares[k] != null ? e.shares[k] : customOf(rep, k).share) : (U.replaceNative && !customOf(rep, k) ? 0 : (e.shares[k] || 0)), t = keys.reduce((a, k) => a + sh(k), 0) || 1; target = keys.map(k => sh(k) / t); }
     else if (U.replaceNative && U.globals.length && U.globals.some(g => g.share > 0)) { const gs = U.globals.reduce((a, g) => a + g.share, 0); target = keys.map(k => { const c = customOf(rep, k); return c ? (isGlobal(k) ? c.share / gs : c.share / 100 * 0) : 0; }); }
     else { const f = cs > 0.6 ? 0.6 / cs : 1; target = keys.map(k => customOf(rep, k) ? customOf(rep, k).share / 100 * f : (n0[k] || 0) * (1 - Math.min(cs, 0.6))); }
+    // global parties: a republic's share for them follows how well they fit that republic's average voter (shares across republics still average to the global share)
+    if (!e.shares && GADJ[rep]) { let before = 0, after = 0; keys.forEach((k, i) => { if (isGlobal(k)) { before += target[i]; target[i] *= GADJ[rep][k] ?? 1; after += target[i]; } }); if (after > 0) keys.forEach((k, i) => { if (isGlobal(k)) target[i] *= before / after; }); }
     const alpha = state.alpha ?? 0.6, lam = state.lambda ?? 0.6, kappa = state.kappa ?? 1.6, pos = keys.map(k => posOf(rep, k));
     const v0 = blocks.map(b => keys.map(k => alpha * (b.L[k] || 0) + (1 - alpha) * (n0[k] || 0)));
     const ideal = v0.map((row, d) => { const o = [0, 0, 0, 0, 0]; let sum = 0; baseKeys.forEach((k, i) => { sum += row[i]; for (let a = 0; a < 4; a++) o[a] += row[i] * pos[i][a]; }); const r = o.map(x => sum ? x / sum : 50); r[4] = sovBlock(rep, blocks[d]); return r; });
@@ -330,6 +345,7 @@
   const variantOf = rep => { const r = UD.republics[rep]; const w = U.over[rep] || MODES[U.mode].v[rep]; return w && r.variants.includes(w) ? w : r.default; };
   function computeUnion() {
     const thr = state.thr, keys0 = Object.keys(POP), s0 = E.hare(keys0.map(k => POP[k]), 500), LS_ = {}; keys0.forEach((k, i) => { LS_[k] = s0[i]; });
+    buildGlobalAdj();
     const reps = {}, tot = {}; CAMPS.forEach(c => { tot[c.id] = 0; });
     const ids = state.parties.map(p => p.id), nat = ids.map(i => res.national[i] || 0), pass = nat.map(v => v * 100 >= thr);
     const lsn = E.hare(nat.map((v, i) => pass[i] ? v : 0), LS_.Russia), ms = E.hare(nat, Math.max(0, 225 - res.districts.length));
