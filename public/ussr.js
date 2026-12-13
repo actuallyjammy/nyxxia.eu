@@ -749,7 +749,7 @@
   });
 
   /* ---------- boot ---------- */
-  Promise.all(['ussr/districts.json', 'ussr/party-ideology.json', 'ussr/map.json?v=2'].map(u => fetch(u).then(r => r.json()))).then(([d, i, m]) => {
+  Promise.all(['ussr/districts.json?v=3', 'ussr/party-ideology.json', 'ussr/map.json?v=2'].map(u => fetch(u).then(r => r.json()))).then(([d, i, m]) => {
     UD = d; IDEO = i; MAP = m;
     state = load() || fresh('aavg_yab_tr');
     computeUnion0();

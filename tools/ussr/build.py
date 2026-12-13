@@ -75,7 +75,7 @@ R['MDA']={'name':'Moldova','parties':m['parties'],'variants':['official'],'defau
 # Ukraine (2019 list; to be reallocated using 2014)
 u=load('ukraine.json'); UP=sorted({p for x in u['units'] for p in x['list']})
 R['UKR']={'name':'Ukraine','parties':UP,'variants':['list2019','realloc'],'default':'realloc','units':[{'name':'#%d %s'%(x['n'],x['region']),'region':x['region'],'w':x['votes'],'lists':{'list2019':x['list'],'realloc':x['realloc']}} for x in u['units']],'quality':'official 2019 and 2014 lists; SN vote reallocated by my method (tools/ussr/ukraine_realloc.py); excludes 26 occupied districts'}
-lt=load('lithuania.json'); R['LTU']={'name':'Lithuania','parties':lt['parties'],'variants':['estimate'],'default':'estimate','units':[{'name':'#%d %s'%(x['n'],x['name']),'region':None,'w':1,'lists':{'estimate':x['list']}} for x in lt['units']],'quality':'winners and national list sourced; constituency list shares are my estimate'}
+lt=load('lithuania.json'); R['LTU']={'name':'Lithuania','parties':lt['parties'],'variants':['estimate'],'default':'estimate','units':[{'name':'#%d %s'%(x['n'],x['name']),'region':None,'w':1,'lists':{'estimate':x['list']}} for x in lt['units']],'quality':'winners and national list sourced; 38 of 71 constituencies use real first-round candidate votes by party (blended 75/25 with the national list mix), the other 33 are my model'}
 am=load('armenia.json'); amu=[]
 for x in am['units']:
     if x['name']=='Yerevan': amu+= [{'name':'Yerevan (west)','w':x['w']/2,'lists':{'estimate':x['list']}},{'name':'Yerevan (east)','w':x['w']/2,'lists':{'estimate':x['list']}}]
