@@ -62,9 +62,10 @@ R['MDA']={'name':'Moldova','parties':m['parties'],'variants':['official'],'defau
 # Ukraine (2019 list; to be reallocated using 2014)
 u=load('ukraine.json'); UP=sorted({p for x in u['units'] for p in x['list']})
 R['UKR']={'name':'Ukraine','parties':UP,'variants':['list2019','realloc'],'default':'realloc','units':[{'name':'#%d %s'%(x['n'],x['region']),'region':x['region'],'w':x['votes'],'lists':{'list2019':x['list'],'realloc':x['realloc']}} for x in u['units']],'quality':'official 2019 and 2014 lists; SN vote reallocated by my method (tools/ussr/ukraine_realloc.py); excludes 26 occupied districts'}
+lt=load('lithuania.json'); R['LTU']={'name':'Lithuania','parties':lt['parties'],'variants':['estimate'],'default':'estimate','units':[{'name':'#%d %s'%(x['n'],x['name']),'region':None,'w':1,'lists':{'estimate':x['list']}} for x in lt['units']],'quality':'winners and national list sourced; constituency list shares are my estimate'}
 out={'seats':{'Russia':225,**SEATS},'total_fptp':500,'republics':{}}
 for k,r in R.items():
-    n=SEATS[k]; r['districts']=(slice_whole(r['units'],n) if k=='UKR' else slice_units(r['units'],n)); r.pop('units'); r['fptp_seats']=n; out['republics'][k]=r
+    n=SEATS[k]; r['districts']=(slice_whole(r['units'],n) if k in ('UKR','LTU') else slice_units(r['units'],n)); r.pop('units'); r['fptp_seats']=n; out['republics'][k]=r
     print(k,n,[ (d['id'],len(d['units']),round(d['lists'][r['default']].get(r['parties'][0],0),2)) for d in r['districts']][:8])
 json.dump(out,open(os.path.join(D,'districts.json'),'w'),ensure_ascii=False)
 print(SEATS,sum(SEATS.values()))
