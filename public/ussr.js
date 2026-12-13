@@ -24,13 +24,13 @@
     { id: 'reg', name: 'Regime / dominant party', c: '#4b5a7e', p: [52, 72, 65, 22] },
     { id: 'rleft', name: 'Russia-aligned left', c: '#9b1c2e', p: [20, 65, 80, 45] },
     { id: 'ind', name: 'Independents', c: '#9aa3b2', p: null },
-    { id: 'vac', name: 'Vacant (Belarus)', c: '#5a5f6b', p: null }
+    { id: 'vac', name: 'No data', c: '#5a5f6b', p: null }
   ];
   const CAMP = Object.fromEntries(CAMPS.map(c => [c.id, c]));
   const NOWIN = /^(others?|oth)$/i, ISIND = /^(ind|independents?)$/i;
   const MODES = {
     untampered: { label: 'Untampered where available', blurb: 'Georgia exit poll, Ukraine reallocated, authoritarian republics as published.', v: { GEO: 'exit', UKR: 'realloc' } },
-    official: { label: 'Official as published', blurb: 'Published results only, no corrections.', v: { GEO: 'official', UKR: 'list2019' } },
+    official: { label: 'Official as published', blurb: 'Published results only, no corrections.', v: { GEO: 'official', UKR: 'list2019', BLR: 'official' } },
     scenario: { label: 'Illustrative: weaker ruling parties', blurb: 'My own scenario: ruling parties lose ground in AZE, KAZ, UZB, TJK, TKM. Not a measurement.', v: { GEO: 'exit', UKR: 'realloc', AZE: 'lessYAP', KAZ: 'lessRuling', UZB: 'lessRuling', TJK: 'lessRuling', TKM: 'lessRuling' } }
   };
   let UD, IDEO, MAP, U = { mode: 'untampered', over: {}, edits: {}, globals: [], replaceNative: false }, out = null, colorBy = 'party', focusKey = null, hemiBy = 'party', selRep = null, selBlock = null, pcache = {};
@@ -309,7 +309,7 @@
   }
   function buildGlobalAdj() {
     GADJ = {}; if (!U.globals.length) return;
-    const reps = Object.keys(UD.republics).filter(k => k !== 'BLR'), cen = {}; reps.forEach(k => { cen[k] = repCentre(k); });
+    const reps = Object.keys(UD.republics), cen = {}; reps.forEach(k => { cen[k] = repCentre(k); });
     const pw = reps.reduce((a, k) => a + POP[k], 0);
     U.globals.forEach(g => { const pos = pd5(g.pos), f = {}; reps.forEach(k => { f[k] = Math.exp(-(state.gfit ?? 1.2) * E.dist2(cen[k], pos)); }); const Z = reps.reduce((a, k) => a + POP[k] * f[k], 0) / pw || 1; reps.forEach(k => { (GADJ[k] = GADJ[k] || {})[g.id] = f[k] / Z; }); });
   }
@@ -374,7 +374,6 @@
       blocks.forEach(b => { if (b.win) Q.parties[b.win].fptp++; });
       reps[rep] = Q;
     }
-    reps.BLR = { rep: 'BLR', name: 'Belarus', parties: {}, blocks: [], ls: LS_.BLR, fs: 16, vacant: true };
     Object.values(reps).forEach(Q => {
       Q.byCamp = {}; Q.f = {}; Q.l = {};
       if (Q.vacant) { Q.byCamp.vac = Q.ls + Q.fs; tot.vac += Q.ls + Q.fs; return; }
@@ -414,7 +413,7 @@
     const top = Object.values(AG).sort((a, b) => b.seats - a.seats)[0];
     $('leadWho').innerHTML = `<i class="dot" style="--c:${top.color}"></i>Largest party`; $('leadNum').innerHTML = `${esc(top.name)} · ${top.seats}<small>${top.fs} FPTP + ${top.ls} list = ${top.seats} of ${seated} seated (${esc(top.repName)})</small>`;
     const k = top.seats >= con ? ['Two-thirds majority', 'bad'] : top.seats >= maj ? ['Majority', 'warn'] : ['No party has a majority'+'', 'good']; $('status').textContent = k[0]; $('status').className = 'status ' + k[1];
-    $('sub').textContent = `${Object.keys(AG).length} parties with seats · majority ${maj} · Belarus vacant: ${t.vac}`;
+    $('sub').textContent = `${Object.keys(AG).length} parties with seats · majority ${maj}`;
     // seat bar: runs of the same group
     const runs = []; seq.forEach(x => { const key = hemiBy === 'party' ? x.p : hemiBy === 'rep' ? x.r + '|' + x.color : x.c, l = runs[runs.length - 1]; if (l && l.key === key) { l.n++; } else runs.push({ key, n: 1, x }); });
     $('seatbar').innerHTML = runs.map(r => `<i style="flex-grow:${r.n};background:${r.x.color}${matchFK(focusKey, { p: r.x.p, r: r.x.r, c: r.x.c }) ? '' : ';opacity:.2'}"></i>`).join('') + `<span class="mk" style="left:${maj / 10}%"><em>${maj}</em></span>`;
@@ -783,7 +782,7 @@
   });
 
   /* ---------- boot ---------- */
-  Promise.all(['ussr/districts.json?v=3', 'ussr/party-ideology.json', 'ussr/map.json?v=2'].map(u => fetch(u).then(r => r.json()))).then(([d, i, m]) => {
+  Promise.all(['ussr/districts.json?v=4', 'ussr/party-ideology.json?v=2', 'ussr/map.json?v=3'].map(u => fetch(u).then(r => r.json()))).then(([d, i, m]) => {
     UD = d; IDEO = i; MAP = m;
     state = load() || fresh('aavg_yab_tr');
     computeUnion0();
