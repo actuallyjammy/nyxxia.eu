@@ -25,3 +25,8 @@ button.camprow:hover,button.camprow.on{background:var(--surface2)}button.camprow
 #campTable{max-height:340px;overflow:auto}.camprow small{min-width:0;margin-left:4px;text-align:left}
 .mapbox text.rl{fill:#fff;stroke:rgba(0,0,0,.55);stroke-width:3px;paint-order:stroke;font:700 13px var(--f-body);text-anchor:middle;pointer-events:none}
 .pill[data-zoom]{font-size:12px}
+.sheet .axfield{display:grid;grid-template-columns:70px minmax(0,1fr) 28px;gap:2px 8px;align-items:center;font-size:12.5px;margin:4px 0}
+.sheet .axfield small{grid-column:2/4;font-size:11px;color:var(--mut)}
+#globals .prow{grid-template-columns:minmax(0,1fr) auto}#globals .prow .val{white-space:nowrap}#globals .prow .val small{font-size:11px}
+#globals .prow .ed{opacity:1}
+#leadNum{font-size:38px;line-height:1.1}#leadNum small{display:block;font-size:14px;margin-top:2px}

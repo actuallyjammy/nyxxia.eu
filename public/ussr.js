@@ -263,6 +263,23 @@
      ideological closeness to the block (ideal point = vote-weighted party positions) and keeps some local memory;
      party intercepts are solved so the weighted block average equals the target list share. Only used once edited. */
   const CAPRE = /^(Tashkent \(|Astana|Almaty \(|Shymkent|Dushanbe|Ashgabat|Chuy \+ Bishkek|Yerevan|Riga|Tallinn|Baku|#\d+ м\.Київ|Chișinău)/, CAPOFF = [8, -10, -8, 0];
+  /* FPTP in the other republics: plurality of the block vote, with optional joint candidates (alliances) that pool their members' voters */
+  function resolveBlocks(rep, blocks, e) {
+    const als = (e && e.alliances) || [], WS = 4.9;
+    blocks.forEach(b => {
+      const used = new Set(), act = [];
+      als.forEach(A => { if ((A.exclude || []).includes(b.id) || A.members.some(m => !(m in b.L) || used.has(m))) return; A.members.forEach(m => used.add(m)); act.push(A); });
+      const cands = [], tot = Object.values(b.L).reduce((a, x) => a + x, 0) || 1;
+      for (const k in b.L) { if (NOWIN.test(k) || used.has(k)) continue; cands.push({ key: k, members: [k], v: b.L[k], lead: k }); }
+      act.forEach(A => { let t = 0, cen = [0, 0, 0, 0]; A.members.forEach(m => { const ps = posOf(rep, m); t += b.L[m]; for (let a = 0; a < 4; a++) cen[a] += b.L[m] * ps[a]; }); cen = cen.map(x => t ? x / t : 50);
+        let v = 0; A.members.forEach(m => { v += b.L[m] * clamp(1 - (state.allyLoss ?? 0.8) * Math.sqrt(E.dist2(posOf(rep, m), cen) / WS), 0.6, 1); });
+        const lead = A.lead && A.members.includes(A.lead) ? A.lead : A.members.reduce((x, m) => b.L[m] > b.L[x] ? m : x, A.members[0]);
+        cands.push({ key: A.id, members: A.members.slice(), v, lead, alliance: A.id }); });
+      cands.sort((x, y) => y.v - x.v); const cs = cands.reduce((a, c) => a + c.v, 0) || 1; cands.forEach(c => { c.p = c.v / cs; });
+      b.cands = cands; b.joint = null; b.active = act.map(A => A.id);
+      if (cands[0]) { b.win = cands[0].lead; b.margin = cands[0].v / tot; b.gap = cands[0].p - (cands[1] ? cands[1].p : 0); if (cands[0].alliance) b.joint = cands[0].alliance; }
+    });
+  }
   function modelRep(rep, blocks, nt, tv, v, e) {
     const baseKeys = Object.keys(nt), custom = (e.custom || []).concat(U.globals), keys = baseKeys.concat(custom.map(c => c.id)), N = keys.length;
     const n0 = {}; baseKeys.forEach(k => { n0[k] = nt[k] / tv; });
@@ -307,6 +324,7 @@
       const edited = U.globals.length > 0 || !!(e && ((e.shares) || (e.custom && e.custom.length) || (e.pos && Object.keys(e.pos).length) || (e.bpos && Object.keys(e.bpos).length)));
       let tv0 = Object.values(nt).reduce((a, x) => a + x, 0) || 1;
       if (edited) { modelRep(rep, blocks, nt, tv0, v, e || {}); nt = {}; blocks.forEach(b => { for (const k in b.L) nt[k] = (nt[k] || 0) + b.w * b.L[k]; }); }
+      resolveBlocks(rep, blocks, e);
       const keys = Object.keys(nt), tv = keys.reduce((a, k) => a + nt[k], 0) || 1;
       const lv = keys.map(k => (NOWIN.test(k) || ISIND.test(k) || nt[k] / tv * 100 < thr) ? 0 : nt[k]);
       const ls = lv.some(x => x > 0) ? E.hare(lv, LS_[rep]) : keys.map(() => 0);
@@ -497,58 +515,97 @@
   function repBox(reps) { let b = [1e9, 1e9, -1e9, -1e9]; const add = d => { const q = bbox(d); b = [Math.min(b[0], q[0]), Math.min(b[1], q[1]), Math.max(b[2], q[2]), Math.max(b[3], q[3])]; };
     if (reps === 'Russia') add(G.country); else reps.forEach(r => { MAP.entries.filter(e => e.rep === r).forEach(e => add(e.d)); if (r === 'BLR') MAP.outlines.filter(o => o.rep === 'BLR').forEach(o => add(o.d)); }); return b; }
   $('zoomSeg').onclick = e => { const k = e.target.dataset.zoom; if (!k) return; $('viewSeg').querySelector('[data-view=map]').click(); if (!ZOOMS[k]) setVB({ ...full }); else zoomToBox(repBox(ZOOMS[k])); };
+  const ideoCol = v => { const t = clamp(v / 100, 0, 1), A = [47, 111, 181], B = [194, 57, 43], M = [225, 225, 225], f = t < .5 ? [A, M, t * 2] : [M, B, (t - .5) * 2]; return `rgb(${[0, 1, 2].map(i => Math.round(f[0][i] + (f[1][i] - f[0][i]) * f[2])).join(',')})`; };
   function recolor() {
+    const axi = colorBy.startsWith('ax') ? +colorBy.slice(2) : -1;
     const RP = out.reps.Russia.parties;
     res.districts.forEach(d => {
       const p = d.credited ? P(d.credited) : null, camp = p && RP[p.id] ? RP[p.id].camp : 'ind';
-      const color = !p ? 'var(--track)' : colorBy === 'party' ? p.color : CAMP[camp].c;
+      const color = axi >= 0 ? ideoCol(d.ideal[axi]) : !p ? 'var(--track)' : colorBy === 'party' ? p.color : CAMP[camp].c;
       const dim = !matchFK(focusKey, { p: p ? pkey('Russia', p.id) : '', r: 'Russia', c: camp });
       [paths[d.n], rects[d.n]].forEach(el => { if (!el) return; el.setAttribute('fill', color); el.classList.toggle('dim', dim); el.classList.toggle('alli', d.viaAlliance); });
     });
     const paint = (el, Q, ids) => {
       const w = ids.map(b => (Q.blocks.find(x => x.id === b) || {}).win).filter(Boolean), cnt = {}; w.forEach(k => { cnt[k] = (cnt[k] || 0) + 1; });
       const lead = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0], camp = lead ? pcamp(Q.rep, lead[0]) : 'vac';
-      el.setAttribute('fill', !lead ? CAMP.vac.c : colorBy === 'party' ? pcolor(Q.rep, lead[0]) : CAMP[camp].c);
+      el.setAttribute('fill', Q.vacant ? CAMP.vac.c : axi >= 0 ? (ids.length ? ideoCol(ids.reduce((a, bid) => a + idealOf(Q.rep, Q.blocks.find(x => x.id === bid))[axi], 0) / ids.length) : CAMP.vac.c) : !lead ? CAMP.vac.c : colorBy === 'party' ? pcolor(Q.rep, lead[0]) : CAMP[camp].c);
       el.classList.toggle('dim', !(focusKey ? w.some(k => matchFK(focusKey, { p: pkey(Q.rep, k), r: Q.rep, c: pcamp(Q.rep, k) })) || (!w.length && matchFK(focusKey, { p: '', r: Q.rep, c: 'vac' })) : true));
     };
     entryEls.forEach(el => paint(el, out.reps[el.__e.rep], el.__e.blocks));
     blockRects.forEach(el => paint(el, out.reps[el.dataset.rep], el.__b == null ? [] : [el.__b]));
     const counts = {}; res.districts.forEach(d => { if (d.credited) counts[d.credited] = (counts[d.credited] || 0) + 1; });
-    $('legend').innerHTML = colorBy === 'party'
+    $('legend').innerHTML = axi >= 0 ? `<span class="tag" style="align-self:center">${esc(AX[axi].lo)}</span><span style="display:inline-block;width:200px;height:10px;border-radius:5px;align-self:center;background:linear-gradient(90deg,${ideoCol(0)},${ideoCol(50)},${ideoCol(100)})"></span><span class="tag" style="align-self:center">${esc(AX[axi].hi)} · each district or block is coloured by where its voters stand</span>` : colorBy === 'party'
       ? '<span class="tag" style="align-self:center">Colours match the parliament above. Click a party in the seat list to isolate it here.</span>'
       : CAMPS.filter(c => out.tot[c.id] > 0).map(c => `<button class="chipbtn" data-fk="c:${c.id}" aria-pressed="${focusKey === 'c:' + c.id}"><i class="dot" style="--c:${c.c}"></i>${esc(c.name)}</button>`).join('');
   }
   $('legend').addEventListener('click', e => { const b = e.target.closest('button'); if (b && b.dataset.fk) setFK(b.dataset.fk); });
 
   /* ---------- republic sheet ---------- */
-  function openRep(rep) { sel = null; selBlock = null; selRep = rep; if (selPath) selPath.setAttribute('d', ''); openRepBody(rep); $('sheet').classList.add('open'); }
+  function openRep(rep) { $('sheetBody').onchange = null; sel = null; selBlock = null; selRep = rep; if (selPath) selPath.setAttribute('d', ''); openRepBody(rep); $('sheet').classList.add('open'); }
   function repOutHtml(rep) {
     const Q = out.reps[rep], r = UD.republics[rep]; if (Q.vacant) return '';
     let h = `<table><tr><th>Party</th><th>Vote</th><th>FPTP</th><th>List</th></tr>` + Object.values(Q.parties).sort((a, b) => b.share - a.share).slice(0, 16).map(p => `<tr><td><i class="dotc" style="--c:${rep === 'Russia' ? p.color : CAMP[p.camp].c}"></i> ${esc(p.name)}</td><td>${(p.share * 100).toFixed(1)}%</td><td>${p.fptp}</td><td>${p.list}</td></tr>`).join('') + `</table>`;
     if (r) h += `<h3 style="margin:14px 0 0;font-size:14px">Blocks</h3><table><tr><th>Block</th><th>Winner</th></tr>` + Q.blocks.map(b => `<tr class="brow" data-b="${b.id}"><td>${b.id}. ${esc((b.units || []).slice(0, 2).join(', '))}${(b.units || []).length > 2 ? '…' : ''}</td><td>${b.win ? esc(pname(rep, b.win)) + ' ' + (b.margin * 100).toFixed(0) + '%' : '—'}</td></tr>`).join('') + `</table>`;
     return h;
   }
-  function refreshRep(rep) { const o = $('repOut'); if (o && $('sheet').classList.contains('open')) { o.innerHTML = repOutHtml(rep); o.querySelectorAll('tr.brow').forEach(tr => { tr.onclick = () => openBlock(rep, +tr.dataset.b); }); } }
+  function refreshRep(rep) { const o = $('repOut'); if (o && $('sheet').classList.contains('open')) { const ra = $('repAlly'); if (ra) ra.innerHTML = allyHtml(rep); o.innerHTML = repOutHtml(rep); o.querySelectorAll('tr.brow').forEach(tr => { tr.onclick = () => openBlock(rep, +tr.dataset.b); }); } }
   /* ---------- block sheet: a block's ideological profile decides how it votes for any party ---------- */
   function idealOf(rep, b) { if (b.ideal) return b.ideal; const o = [0, 0, 0, 0]; let t = 0; for (const k in b.L) { if (customOf(rep, k)) continue; const ps = posOf(rep, k); t += b.L[k]; for (let a = 0; a < 4; a++) o[a] += b.L[k] * ps[a]; } return o.map(x => t ? x / t : 50); }
   function blockOutHtml(rep, id) {
     const Q = out.reps[rep], b = Q.blocks.find(x => x.id === id); if (!b) return '';
-    const L = Object.entries(b.L).sort((a, c) => c[1] - a[1]).filter(x => x[1] > 0.004).slice(0, 10), top = L[0] ? L[0][1] : 1;
-    return `<div class="winner" style="--c:${b.win ? pcolor(rep, b.win) : 'var(--track)'}"><span style="opacity:.85;font-size:12px">Projected winner</span><b>${b.win ? esc(pname(rep, b.win)) : '—'}</b>${b.win ? 'leads with ' + (b.margin * 100).toFixed(0) + '% of the list vote' : ''}</div>` + L.map(([k, v]) => `<div class="hbar" style="--c:${pcolor(rep, k)}"><span>${esc(pname(rep, k))}</span><div class="t"><i style="width:${(v / top * 100).toFixed(0)}%"></i></div><span class="num">${(v * 100).toFixed(1)}%</span></div>`).join('');
+    const L = Object.entries(b.L).sort((a, c) => c[1] - a[1]).filter(x => x[1] > 0.004), top = L[0] ? L[0][1] : 1, id_ = idealOf(rep, b), cands = (b.cands || []).filter(c => c.p > 0.001).slice(0, 10);
+    const cName = c => c.alliance ? ((((ED(rep) || {}).alliances || []).find(A => A.id === c.alliance) || {}).name || 'Alliance') : pname(rep, c.key), cCol = c => pcolor(rep, c.lead);
+    const dots = L.slice(0, 8).map(([k]) => k), plot = AX.map((a, i) => `<div class="dotplot"><span>${a.label}</span><div class="tr" title="${esc(a.lo)} ↔ ${esc(a.hi)}">${dots.map(k => `<i class="p" style="--c:${pcolor(rep, k)};left:${posOf(rep, k)[i]}%" title="${esc(pname(rep, k))}"></i>`).join('')}<i class="d" style="left:${id_[i].toFixed(0)}%" title="This block: ${id_[i].toFixed(0)}"></i></div></div>`).join('');
+    const w = b.win ? b.win : null;
+    return `<div class="winner" style="--c:${w ? pcolor(rep, w) : 'var(--track)'}"><span style="opacity:.85;font-size:12px">Projected winner</span><b>${w ? esc(pname(rep, w)) : 'No candidates'}</b>${b.joint && cands[0] ? esc('Joint candidate of ' + cName(cands[0])) : ''}${w ? ` · wins by ${((b.gap || 0) * 100).toFixed(0)} points` : ''}</div>
+      <h3 style="margin:14px 0 4px;font-size:14px">Ideological profile</h3><p class="tag" style="margin:0 0 6px">Bar = this block, dots = party positions (top 8 by vote here).</p>${plot}
+      <h3 style="margin:14px 0 6px;font-size:14px">On the ballot</h3>` + cands.map(c => `<div class="hbar" style="--c:${cCol(c)}"><span>${esc(cName(c))}${c.alliance ? ' <span class="tag">joint</span>' : ''}</span><div class="t"><i style="width:${(c.p / (cands[0].p || 1) * 100).toFixed(0)}%"></i></div><span class="num">${(c.p * 100).toFixed(0)}%</span></div>`).join('')
+      + `<h3 style="margin:14px 0 6px;font-size:14px">List vote here</h3>` + L.slice(0, 10).map(([k, v]) => `<div class="hbar" style="--c:${pcolor(rep, k)}"><span>${esc(pname(rep, k))}</span><div class="t"><i style="width:${(v / top * 100).toFixed(0)}%"></i></div><span class="num">${(v * 100).toFixed(1)}%</span></div>`).join('');
   }
   function refreshBlock() { const o = $('blkOut'); if (o && selBlock != null) o.innerHTML = blockOutHtml(selRep, selBlock); }
   function openBlock(rep, id) {
     sel = null; selRep = rep; selBlock = id; if (selPath) selPath.setAttribute('d', ''); const Q = out.reps[rep], b = Q.blocks.find(x => x.id === id); if (!b) return;
-    const e = ED(rep), ov = !!(e && e.bpos && e.bpos[id]), id_ = idealOf(rep, b);
-    $('sheetBody').innerHTML = `<button class="btn" id="blkBack">← ${esc(Q.name)}</button><div class="tag" style="margin-top:10px">Block ${id}${b.capital ? ' · capital' : ''}</div><h3>${esc((b.units || []).slice(0, 3).join(', '))}${(b.units || []).length > 3 ? '…' : ''}</h3>
-      <div class="statline">${(b.w * 100).toFixed(1)}% of ${esc(Q.name)}'s voters · 1 FPTP seat</div>
-      <h3 style="margin:14px 0 4px;font-size:14px">Ideological affinity</h3><p class="note" style="margin:0 0 8px">Where this block's voters stand. Parties closer to it win more of its vote when you add or move parties.${b.capital && !ov ? ' Capital blocks lean a little more liberal and outward-looking by default (my assumption, only where no regional vote data exists).' : ''}${ov ? ' <b>Set by you.</b>' : ''}</p>
+    const e = ED(rep), ov = !!(e && e.bpos && e.bpos[id]), id_ = idealOf(rep, b), als = (e && e.alliances) || [];
+    $('sheetBody').innerHTML = `<button class="btn" id="blkBack">← ${esc(Q.name)}</button><div class="tag" style="margin-top:10px">Block ${id}${b.capital ? ' · capital' : ''} · ${(b.w * 100).toFixed(1)}% of ${esc(Q.name)}'s voters</div><h3>${esc((b.units || []).slice(0, 3).join(', '))}${(b.units || []).length > 3 ? '…' : ''}</h3>
+      <div id="blkOut">${blockOutHtml(rep, id)}</div>
+      ${als.length ? `<h3 style="margin:14px 0 2px;font-size:14px">Joint candidates here</h3>` + als.map(A => `<label class="togrow"><span>Joint candidate: <b>${esc(A.name)}</b> <span class="tag">${A.members.map(m => esc(pname(rep, m))).join(' + ')}</span></span><input type="checkbox" data-al="${A.id}" ${(A.exclude || []).includes(id) ? '' : 'checked'}></label>`).join('') : ''}
+      <h3 style="margin:14px 0 4px;font-size:14px">Adjust this block's ideology</h3><p class="note" style="margin:0 0 8px">Parties closer to it win more of its vote when you add or move parties.${b.capital && !ov ? ' Capital blocks lean a little more liberal and outward-looking by default (my assumption, only where no regional vote data exists).' : ''}${ov ? ' <b>Set by you.</b>' : ''}</p>
       <div id="blkAx">${AX.map((a, i) => `<div class="axfield"><span>${a.label}</span><input type="range" min="0" max="100" data-a="${i}" value="${Math.round(id_[i])}"><span id="bav${i}">${Math.round(id_[i])}</span><small>${esc(a.lo)} ↔ ${esc(a.hi)}</small></div>`).join('')}</div>
-      <button class="btn" id="blkReset"${ov ? '' : ' disabled'}>Reset to the data</button>
-      <h3 style="margin:14px 0 6px;font-size:14px">Vote in this block</h3><div id="blkOut">${blockOutHtml(rep, id)}</div>`;
+      <button class="btn" id="blkReset"${ov ? '' : ' disabled'}>Reset to the data</button>`;
     $('sheet').classList.add('open'); $('blkBack').onclick = () => openRep(rep);
     $('blkAx').oninput = ev => { const a = ev.target.dataset.a; if (a == null) return; const ee = (U.edits[rep] = U.edits[rep] || {}); ee.bpos = ee.bpos || {}; if (!ee.bpos[id]) ee.bpos[id] = idealOf(rep, out.reps[rep].blocks.find(x => x.id === id)).map(Math.round); ee.bpos[id][+a] = +ev.target.value; $('bav' + a).textContent = ev.target.value; $('blkReset').disabled = false; schedule(); };
     $('blkReset').onclick = () => { const ee = ED(rep); if (ee && ee.bpos) delete ee.bpos[id]; schedule(); setTimeout(() => openBlock(rep, id), 60); };
+    $('sheetBody').onchange = ev => { const t = ev.target; if (!t.dataset.al) return; const A = ((ED(rep) || {}).alliances || []).find(x => x.id === t.dataset.al); if (!A) return; A.exclude = (A.exclude || []).filter(x => x !== id); if (!t.checked) A.exclude.push(id); schedule(); };
+  }
+  /* ---------- joint candidates (alliances) in a republic ---------- */
+  function allyHtml(rep) {
+    const Q = out.reps[rep], als = (ED(rep) || {}).alliances || [];
+    return `<h3 style="margin:14px 0 4px;font-size:14px">Joint FPTP candidates</h3>` + (als.length ? als.map(A => { const n = Q.blocks.filter(b => b.joint === A.id).length, on = Q.blocks.filter(b => (b.active || []).includes(A.id)).length;
+      return `<div class="alli" data-id="${A.id}"><div><b>${esc(A.name)}</b><div class="mem">${A.members.map(m => `<span class="chip" style="--c:${pcolor(rep, m)}">${esc(pname(rep, m).split(/\s+/).map(w => w[0]).join('').slice(0, 4).toUpperCase())}</span>`).join('')}</div><div class="tag">wins ${n} of ${on} blocks</div></div><button class="btn" data-act="ally-edit">Edit</button></div>`; }).join('') : '<p class="note" style="margin:0 0 6px">None yet. Join parties behind one candidate and compare the FPTP seats.</p>') + `<button class="btn wide" id="allyAdd">＋ New joint candidate</button>`;
+  }
+  function openRepAlly(rep, id) {
+    const Q = out.reps[rep], e = (U.edits[rep] = U.edits[rep] || {}); e.alliances = e.alliances || []; const A = id ? e.alliances.find(x => x.id === id) : { name: '', members: [], lead: 'auto' };
+    const taken = new Set(); e.alliances.forEach(o => { if (o.id !== id) o.members.forEach(m => taken.add(m)); });
+    const ps = Object.values(Q.parties).filter(p => !NOWIN.test(p.id) && (p.share > 0.004 || A.members.includes(p.id))).sort((a, b) => b.share - a.share), f = $('allyForm');
+    f.innerHTML = `<h2>${id ? 'Edit' : 'New'} joint candidate <small>· ${esc(Q.name)}</small></h2>
+      <label class="field"><span>Name</span><input type="text" id="af_name" maxlength="40" value="${esc(A.name)}" placeholder="e.g. Democratic bloc"></label>
+      <div class="field"><span>Parties <small>(at least two; one alliance per party)</small></span><div class="memgrid" id="af_mem">${ps.map(p => `<label class="${taken.has(p.id) ? 'dis' : ''}"><input type="checkbox" value="${esc(p.id)}" ${A.members.includes(p.id) ? 'checked' : ''} ${taken.has(p.id) ? 'disabled' : ''}> <i class="dot" style="--c:${pcolor(rep, p.id)}"></i> ${esc(p.name)} <small>${(p.share * 100).toFixed(0)}%</small></label>`).join('')}</div></div>
+      <label class="field"><span>Seat goes to</span><select id="af_lead"></select></label>
+      ${id ? '' : '<label class="togrow"><span>Also create it in every other republic where all these parties run</span><input type="checkbox" id="af_all"></label>'}
+      <div class="actions">${id ? '<button type="button" class="btn danger" id="af_del">Delete</button>' : ''}<span class="sp"></span><button type="button" class="btn" id="af_cancel">Cancel</button><button type="submit" class="btn primary">${id ? 'Save' : 'Create'}</button></div>`;
+    const fillLead = () => { const m = [...f.querySelectorAll('#af_mem input:checked')].map(i => i.value); $('af_lead').innerHTML = '<option value="auto">The largest in the block</option>' + m.map(x => `<option value="${esc(x)}">${esc(pname(rep, x))}</option>`).join(''); $('af_lead').value = m.includes(A.lead) ? A.lead : 'auto'; };
+    fillLead(); $('af_mem').onchange = fillLead; $('af_cancel').onclick = () => $('allyDlg').close();
+    if ($('af_del')) $('af_del').onclick = () => { e.alliances = e.alliances.filter(x => x.id !== id); $('allyDlg').close(); schedule(); setTimeout(() => openRepBody(rep), 60); };
+    f.onsubmit = ev => {
+      ev.preventDefault(); const members = [...f.querySelectorAll('#af_mem input:checked')].map(i => i.value); if (members.length < 2) { alert('Pick at least two parties.'); return; }
+      const name = $('af_name').value.trim() || members.map(m => pname(rep, m).split(/\s+/).map(w => w[0]).join('').slice(0, 3).toUpperCase()).join(' + '), lead = $('af_lead').value;
+      if (id) Object.assign(A, { name, members, lead });
+      else { const mk = r => ({ id: 'AL' + Date.now().toString(36) + r, name, members: members.slice(), lead, exclude: [] }); e.alliances.push(mk(rep));
+        if ($('af_all') && $('af_all').checked) { Object.values(out.reps).forEach(Q2 => { if (Q2.rep === rep || Q2.rep === 'Russia' || Q2.vacant || !members.every(m => m in Q2.parties)) return; const e2 = (U.edits[Q2.rep] = U.edits[Q2.rep] || {}); e2.alliances = e2.alliances || []; e2.alliances.push(mk(Q2.rep)); });
+          const gs = members.map(m => U.globals.find(g => g.id === m)); if (gs.every(g => g && g.ruId)) state.alliances.push({ id: 'A' + (state.nextId++), name, members: gs.map(g => g.ruId), lead: lead === 'auto' ? 'auto' : ((U.globals.find(g => g.id === lead) || {}).ruId || 'auto'), scope: 'all', districts: [], exclude: [], force: [] }); } }
+      $('allyDlg').close(); schedule(); setTimeout(() => openRepBody(rep), 80);
+    };
+    $('allyDlg').showModal();
   }
   function editRows(rep) {
     const Q = out.reps[rep];
@@ -562,11 +619,12 @@
     else {
       h += `<label class="field" style="margin-top:10px"><span>Data variant</span><select class="sel" id="vsel">` + r.variants.map(v => `<option value="${v}"${v === Q.variant ? ' selected' : ''}>${esc(v)}</option>`).join('') + `</select></label>`; if (r.quality) h += `<p class="note">${esc(r.quality)}</p>`;
       h += `<h3 style="margin:14px 0 4px;font-size:14px">Parties and vote shares</h3><p class="note" style="margin:0 0 6px">Move a share or a party's ideology (✎) and every block here re-votes by ideological closeness to the party. Untouched republics keep their published data.</p><div id="repEdit">${editRows(rep)}</div>
-        <button class="btn wide" id="repReset"${Q.edited ? '' : ' disabled'}>Reset this republic's edits</button><div id="repOut" style="margin-top:12px">${repOutHtml(rep)}</div>`;
+        <button class="btn wide" id="repReset"${Q.edited ? '' : ' disabled'}>Reset this republic's edits</button><div id="repAlly">${allyHtml(rep)}</div><div id="repOut" style="margin-top:12px">${repOutHtml(rep)}</div>`;
     }
     $('sheetBody').innerHTML = h;
     $('sheetBody').querySelectorAll('tr.brow').forEach(tr => { tr.onclick = () => openBlock(rep, +tr.dataset.b); });
     const vs = $('vsel'); if (vs) vs.onchange = () => { U.over[rep] = vs.value; const e = ED(rep); if (e) delete e.shares; schedule(); setTimeout(() => openRepBody(rep), 60); };
+    const ra = $('repAlly'); if (ra) ra.onclick = ev => { if (ev.target.id === 'allyAdd') openRepAlly(rep, null); else { const b = ev.target.closest('[data-act=ally-edit]'); if (b) openRepAlly(rep, b.closest('.alli').dataset.id); } };
     const ed = $('repEdit'); if (!ed) return;
     const E_ = () => (U.edits[rep] = U.edits[rep] || {});
     ed.oninput = ev => {
@@ -606,7 +664,7 @@
     };
     $('partyDlg').showModal(); $('pf_name').focus();
   }
-  function openSheet(n) { selRep = null; selBlock = null; sel = n; selPath.setAttribute('d', D[n].d); renderSheet(); $('sheet').classList.add('open'); }
+  function openSheet(n) { $('sheetBody').onchange = null; selRep = null; selBlock = null; sel = n; selPath.setAttribute('d', D[n].d); renderSheet(); $('sheet').classList.add('open'); }
   function closeSheet() { sel = null; selRep = null; selBlock = null; if (selPath) selPath.setAttribute('d', ''); $('sheet').classList.remove('open'); }
   /* ---------- regions ---------- */
   const topN = (share, n = 3) => share.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]).slice(0, n);
