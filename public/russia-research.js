@@ -7,7 +7,7 @@
   const NS = 'http://www.w3.org/2000/svg';
   const svgEl = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
 
-  /* parties: ids follow the source data; positions come from the simulator's party table (econ, social, regime, war, populist) */
+  /* parties: ids follow the source data; positions come from the simulator's party table (econ, social, geopolitics, populist) */
   const SIM = Object.fromEntries(window.RU_PARTIES.map(p => [p.id, p.pos]));
   const PARTIES = [
     { id: 'kprf', name: 'Communist Party (KPRF)', short: 'KPRF', fill: '#d62828', pos: SIM.KPRF },
@@ -23,7 +23,7 @@
   ];
   const P = Object.fromEntries(PARTIES.map(p => [p.id, p]));
   const LISTMAP = { 'Я': 'yab', 'ЕР': 'er', 'КПРФ': 'kprf', 'ЛДПР': 'ldpr', 'НЛ': 'nl', 'СР': 'sr', 'ЗЕЛ': 'zel', 'ПП': 'oth', 'КР': 'oth', 'РОД': 'oth', 'ППД': 'oth' };
-  const AXN = ['Econ', 'Social', 'Regime', 'War'];
+  const AXN = ['Econ', 'Social', 'Europe ↔ Eurasia'];
   const D = Object.fromEntries(G.districts.map(d => [d.n, d]));
   const ALL_N = G.districts.map(d => +d.n).sort((a, b) => a - b);
   const NREG = G.regions.length;
@@ -62,7 +62,7 @@
   function ideology(c) {
     const cs = c.filter(x => P[x.p] && P[x.p].pos && x.pct > 0); if (!cs.length) return null;
     const tot = cs.reduce((a, x) => a + x.pct, 0);
-    return [0, 1, 2, 3].map(a => cs.reduce((s, x) => s + x.pct * P[x.p].pos[a], 0) / tot);
+    return [0, 1, 2].map(a => cs.reduce((s, x) => s + x.pct * P[x.p].pos[a], 0) / tot);
   }
   const officialWinner = n => (REAL.modes.official.districts[n] || {}).p;
   const winner = n => M.d[n].w;
@@ -214,13 +214,13 @@
     const rows = G.regions.map(r => {
       const ds = r.seats.map(Number).filter(n => D[n]); const dm = ds.map(n => M.d[n]);
       const data = dm.filter(x => x.st === 'data'); const lead = data.length ? data.reduce((a, x) => a + (x.cands[0].pct - x.cands[1].pct), 0) / data.length : null;
-      const ide = [0, 1, 2, 3].map(a => { const v = dm.map(x => x.ideo && x.ideo[a]).filter(x => x != null); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; });
+      const ide = [0, 1, 2].map(a => { const v = dm.map(x => x.ideo && x.ideo[a]).filter(x => x != null); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; });
       const w = {}; ds.forEach(n => { const id = winner(n); w[id] = (w[id] || 0) + 1; });
       const flips = ds.filter(n => winner(n) !== 'unk' && officialWinner(n) && officialWinner(n) !== 'unk' && winner(n) !== officialWinner(n)).length;
       const match = !q || r.name.toLowerCase().includes(q) || ds.some(n => String(n) === q || D[n].name.toLowerCase().includes(q));
       return { r, ds, w, lead, ide, flips, match };
     }).filter(x => x.match).sort((a, b) => b.ds.length - a.ds.length || a.r.name.localeCompare(b.r.name));
-    $('regionTable').innerHTML = '<tr><th>Region</th><th>Districts</th><th>Estimated winners</th><th title="Average of (recommended candidate minus regime candidate), in points">Opposition lead</th><th>Economy</th><th>Social</th><th>Regime</th><th>War</th><th>Flips vs official</th></tr>' +
+    $('regionTable').innerHTML = '<tr><th>Region</th><th>Districts</th><th>Estimated winners</th><th title="Average of (recommended candidate minus regime candidate), in points">Opposition lead</th><th>Economy</th><th>Social</th><th>Europe ↔ Eurasia</th><th>Flips vs official</th></tr>' +
       rows.map(x => `<tr class="clk" data-r="${x.r.id}"><td>${esc(x.r.name)}</td><td>${x.ds.length}</td><td>${Object.entries(x.w).map(([id, c]) => `<span class="chip" style="--c:${P[id].fill}${S.focus && S.focus !== id ? ';opacity:.3' : ''}">${esc(P[id].short)} ${c}</span>`).join('')}</td>
         <td>${x.lead == null ? '—' : (x.lead > 0 ? '+' : '') + fmt(x.lead, 0)}</td>${x.ide.map(v => `<td>${posbar(v)}</td>`).join('')}<td>${S.mode === 'official' ? '—' : x.flips}</td></tr>`).join('');
   }

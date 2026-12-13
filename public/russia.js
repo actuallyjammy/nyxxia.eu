@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const LS = 'ru_lab_v2', THEME = 'ru_theme';
+  const LS = 'ru_lab_v3', THEME = 'ru_theme';
   const G = window.DUMA_GEO, REAL = window.DUMA_REAL, E = window.RUEngine, AX = window.RU_AXES, TABLE = window.RU_PARTIES;
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -89,7 +89,7 @@
 
   /* ---------- dialogs ---------- */
   function openPartyDlg(id) {
-    const p = id ? P(id) : { id: null, name: '', short: '', color: PALETTE[state.parties.filter(x => x.custom).length % PALETTE.length], pos: [50, 50, 50, 50, 50], share: 5, fptp: { run: 'all', bonus: 0, districts: [] }, custom: true };
+    const p = id ? P(id) : { id: null, name: '', short: '', color: PALETTE[state.parties.filter(x => x.custom).length % PALETTE.length], pos: [50, 50, 50, 50], share: 5, fptp: { run: 'all', bonus: 0, districts: [] }, custom: true };
     const f = $('partyForm');
     f.innerHTML = `<h2>${id ? 'Edit party' : 'New party'}</h2>
       <div class="row2"><label class="field"><span>Name</span><input type="text" id="pf_name" maxlength="40" value="${esc(p.name)}" placeholder="e.g. Liberal Alliance" required></label>
@@ -267,14 +267,14 @@
   function renderRegions() {
     const q = $('search').value.trim().toLowerCase();
     const rows = res.regions.filter(r => !q || r.name.toLowerCase().includes(q));
-    const key = { name: r => r.name, n: r => r.districts.length, econ: r => r.ideal[0], social: r => r.ideal[1], regime: r => r.ideal[2], war: r => r.ideal[3] }[sortKey];
+    const key = { name: r => r.name, n: r => r.districts.length, econ: r => r.ideal[0], social: r => r.ideal[1], geo: r => r.ideal[2] }[sortKey];
     rows.sort((a, b) => { const x = key(a), y = key(b); return (typeof x === 'string' ? x.localeCompare(y) : x - y) * sortDir; });
     const th = (k, t) => `<th data-k="${k}" aria-sort="${sortKey === k ? (sortDir > 0 ? 'ascending' : 'descending') : 'none'}">${t}${sortKey === k ? (sortDir > 0 ? ' ▲' : ' ▼') : ''}</th>`;
-    $('regionTable').innerHTML = `<tr>${th('name', 'Region')}${th('n', 'Seats')}<th>List vote</th><th>Top three</th>${th('econ', 'Economy')}${th('social', 'Social')}${th('regime', 'Regime')}${th('war', 'War')}<th>District winners</th></tr>` +
+    $('regionTable').innerHTML = `<tr>${th('name', 'Region')}${th('n', 'Seats')}<th>List vote</th><th>Top three</th>${th('econ', 'Economy')}${th('social', 'Social')}${th('geo', 'Europe ↔ Eurasia')}<th>District winners</th></tr>` +
       rows.map(r => `<tr class="clk" data-r="${r.idx}"><td>${esc(r.name)}</td><td>${r.districts.length}</td>
         <td><div class="bar">${r.share.map((v, k) => v > 0.01 ? `<span style="width:${(v * 100).toFixed(1)}%;background:${state.parties[k].color}${focus && focus !== state.parties[k].id ? ';opacity:.2' : ''}" title="${esc(state.parties[k].name)} ${pct(v)}"></span>` : '').join('')}</div></td>
         <td>${topN(r.share).map(([v, k]) => `<span class="chip" style="--c:${state.parties[k].color}">${esc(state.parties[k].short)} ${(v * 100).toFixed(0)}</span>`).join('')}</td>
-        <td>${posbar(r.ideal[0])}</td><td>${posbar(r.ideal[1])}</td><td>${posbar(r.ideal[2])}</td><td>${posbar(r.ideal[3])}</td>
+        <td>${posbar(r.ideal[0])}</td><td>${posbar(r.ideal[1])}</td><td>${posbar(r.ideal[2])}</td>
         <td>${Object.entries(r.seats).map(([id, c]) => `<span class="chip" style="--c:${P(id).color}">${esc(P(id).short)} ${c}</span>`).join('')}</td></tr>`).join('');
   }
   $('search').oninput = renderRegions;

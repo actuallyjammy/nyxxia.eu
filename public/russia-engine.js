@@ -6,7 +6,7 @@
    with optional joint candidates (alliances). */
 (function (root) {
   'use strict';
-  const W = [1.0, 0.8, 1.6, 1.2, 0.9];                 // axis weights in ideological distance
+  const W = [1.0, 0.8, 2.2, 0.9];                 // axis weights in ideological distance
   const WSUM = W.reduce((a, b) => a + b, 0);
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const LISTMAP = { 'Я': 'YAB', 'ЕР': 'UR', 'КПРФ': 'KPRF', 'ЛДПР': 'LDPR', 'НЛ': 'NP', 'СР': 'SR', 'ЗЕЛ': 'GA', 'ПП': 'PEN', 'КР': 'CR', 'РОД': 'ROD', 'ППД': 'PDD' };
@@ -19,7 +19,7 @@
     own_yab:     { label: 'Trusted stations, no Yabloko', blurb: 'Trusted stations only, Yabloko only from spoiled ballots' }
   };
 
-  const dist2 = (a, b) => { let d = 0; for (let i = 0; i < 5; i++) d += W[i] * Math.pow((a[i] - b[i]) / 50, 2); return d; };
+  const dist2 = (a, b) => { let d = 0; for (let i = 0; i < W.length; i++) d += W[i] * Math.pow((a[i] - b[i]) / 50, 2); return d; };
 
   function seeded(str) {
     let h = 1779033703 ^ str.length;
@@ -88,7 +88,7 @@
 
     // 1. per-district baseline vote vector v0 and ideological ideal point (from the baseline parties' CURRENT positions)
     const v0 = D.map(d => { const o = {}; base.ids.forEach(i => { o[i] = alpha * d.c[i] + (1 - alpha) * base.n[i]; }); return o; });
-    const ideal = v0.map(v => { const out = [0, 0, 0, 0, 0]; let s = 0; base.ids.forEach(i => { if (!P[i]) return; s += v[i]; for (let a = 0; a < 5; a++) out[a] += v[i] * P[i].pos[a]; }); return out.map(x => (s ? x / s : 50)); });
+    const ideal = v0.map(v => { const out = [0, 0, 0, 0]; let s = 0; base.ids.forEach(i => { if (!P[i]) return; s += v[i]; for (let a = 0; a < 4; a++) out[a] += v[i] * P[i].pos[a]; }); return out.map(x => (s ? x / s : 50)); });
 
     // 2. calibrate party intercepts so that the district-average list vote equals the target
     const dd = D.map((_, d) => ids.map((id, k) => lam * dist2(ideal[d], parties[k].pos)));
@@ -127,8 +127,8 @@
         else if (s[k] > 0) pool.push({ amount: 0.85 * s[k], pos: p.pos, exclude: [p.id] });
       });
       act.forEach(A => {
-        let tot = 0, cen = [0, 0, 0, 0, 0], bonus = 0;
-        A.members.forEach(m => { const sk = s[idx[m]]; tot += sk; for (let a = 0; a < 5; a++) cen[a] += sk * P[m].pos[a]; bonus += (P[m].fptp.bonus || 0) / A.members.length; });
+        let tot = 0, cen = [0, 0, 0, 0], bonus = 0;
+        A.members.forEach(m => { const sk = s[idx[m]]; tot += sk; for (let a = 0; a < 4; a++) cen[a] += sk * P[m].pos[a]; bonus += (P[m].fptp.bonus || 0) / A.members.length; });
         cen = cen.map(x => (tot ? x / tot : 50));
         let votes = 0;
         A.members.forEach(m => { const sk = s[idx[m]]; const ret = clamp(1 - (S.allyLoss ?? 0.8) * Math.sqrt(dist2(P[m].pos, cen) / WSUM), 0.6, 1); votes += sk * ret; const lost = sk * (1 - ret); if (lost > 0) pool.push({ amount: 0.5 * lost, pos: P[m].pos, exclude: A.members }); });
@@ -197,7 +197,7 @@
     // regions: ideology and vote averaged over their districts
     base.regions.forEach((rg, ri) => {
       const ds = out.districts.filter(d => d.region === ri); if (!ds.length) return;
-      const ide = [0, 1, 2, 3, 4].map(a => ds.reduce((x, d) => x + d.ideal[a], 0) / ds.length);
+      const ide = [0, 1, 2, 3].map(a => ds.reduce((x, d) => x + d.ideal[a], 0) / ds.length);
       const sh = new Array(N).fill(0); ds.forEach(d => d.s.forEach((v, k) => { sh[k] += v / ds.length; }));
       const seats = {}; ds.forEach(d => { if (d.credited) seats[d.credited] = (seats[d.credited] || 0) + 1; });
       out.regions.push({ idx: ri, name: rg.name, districts: ds.map(d => d.n), ideal: ide, share: sh, seats, filled: ds.every(d => d.filled) });
