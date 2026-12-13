@@ -81,7 +81,7 @@
   function run(base, S) {
     const parties = S.parties, N = parties.length, ids = parties.map(p => p.id), P = Object.fromEntries(parties.map(p => [p.id, p]));
     const idx = Object.fromEntries(ids.map((id, i) => [id, i]));
-    const alpha = S.alpha ?? 0.6, lam = (S.lambda ?? 0.45), kappa = S.kappa ?? 1.0;   // without local vote memory, ideology alone has to carry regional differences
+    const alpha = S.alpha ?? 0.6, lam = (S.lambda ?? 0.45) * (S.ideaLam ?? 1), kappa = S.kappa ?? 1.0;   // without local vote memory, ideology alone has to carry regional differences
     const totShare = parties.reduce((a, p) => a + Math.max(0, p.share), 0) || 1;
     const target = parties.map(p => Math.max(0, p.share) / totShare);
     const D = base.districts, nD = D.length;
@@ -114,9 +114,9 @@
       }
       return act;
     };
-    for (let it = 0; it < 150; it++) {
+    for (let it = 0; it < 600; it++) {
       const act = softmaxAll(); let err = 0;
-      for (let k = 0; k < N; k++) if (target[k] > 0 && act[k] > 0) { const r = target[k] / act[k]; err = Math.max(err, Math.abs(r - 1)); b[k] += 0.9 * Math.log(r); }
+      for (let k = 0; k < N; k++) if (target[k] > 0 && act[k] > 0) { const r = target[k] / act[k]; err = Math.max(err, Math.abs(r - 1)); b[k] += (it < 150 ? 0.9 : 0.4) * Math.log(r); }
       if (err < 1e-4) break;
     }
     softmaxAll();
