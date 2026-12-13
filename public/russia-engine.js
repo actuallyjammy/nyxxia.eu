@@ -90,10 +90,12 @@
     const v0 = D.map(d => { const o = {}; base.ids.forEach(i => { o[i] = alpha * d.c[i] + (1 - alpha) * base.n[i]; }); return o; });
     const ideal = v0.map(v => { const out = [0, 0, 0, 0]; let s = 0; base.ids.forEach(i => { if (!P[i]) return; const ps = P[i].fresh && P[i].basePos ? P[i].basePos : P[i].pos; s += v[i]; for (let a = 0; a < 4; a++) out[a] += v[i] * ps[a]; }); return out.map(x => (s ? x / s : 50)); });
 
-    // optional: stretch how far district ideologies sit from the national average (used when parties no longer carry local vote memory)
+    // renamed parties: re-centre the district electorates on the NEW parties. Keep the real regional ordering of the districts (from the original slots)
+    // but put their average at the vote-weighted centre of the new parties and scale their spread to how far apart those parties sit.
     if (S.ideaSpread > 0) for (let a = 0; a < 4; a++) {
-      const mean = ideal.reduce((x, id) => x + id[a], 0) / ideal.length, sd = Math.sqrt(ideal.reduce((x, id) => x + (id[a] - mean) ** 2, 0) / ideal.length), g = sd > 0.2 ? Math.min(4, Math.max(1, S.ideaSpread / sd)) : 1;
-      ideal.forEach(id => { id[a] = clamp(mean + g * (id[a] - mean), 0, 100); });
+      const mB = ideal.reduce((x, id) => x + id[a], 0) / ideal.length, sdB = Math.sqrt(ideal.reduce((x, id) => x + (id[a] - mB) ** 2, 0) / ideal.length) || 1;
+      const mN = parties.reduce((x, p, k) => x + target[k] * p.pos[a], 0), sdN = Math.sqrt(parties.reduce((x, p, k) => x + target[k] * (p.pos[a] - mN) ** 2, 0));
+      ideal.forEach(id => { id[a] = clamp(mN + (id[a] - mB) / sdB * sdN * S.ideaSpread, 0, 100); });
     }
     // 2. calibrate party intercepts so that the district-average list vote equals the target
     const dd = D.map((_, d) => ids.map((id, k) => lam * dist2(ideal[d], parties[k].pos)));
