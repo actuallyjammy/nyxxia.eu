@@ -1,0 +1,69 @@
+{{Short description|none}}
+{{Infobox legislative election
+| country = Turkmenistan
+| turnout = 91.12%
+| previous_election = [[2018 Turkmen parliamentary election|2018]]
+| next_election = 2028
+| seats_for_election = All 125 seats in the [[Assembly of Turkmenistan|Assembly]]
+| majority_seats = 63
+| election_date = {{Start date|2023|03|26|df=yes}}
+| nopercentage = yes
+
+| leader1 = [[Ata Serdarow]]
+| party1 = Democratic Party of Turkmenistan
+| last_election1 = 55
+| seats1 = 65
+| leader2 = {{ill|Saparmyrat Owganow|tk|Saparmyrat Esenowiç Owganow}}
+| party2 = Party of Industrialists and Entrepreneurs of Turkmenistan
+| last_election2 = 11
+| seats2 = 18
+| leader3 = {{ill|Rejep Bazarow|tk}}
+| party3 = Agrarian Party of Turkmenistan
+| last_election3 = 11
+| seats3 = 24
+| leader4 = {{endash}}
+| party4 = Independents
+| last_election4 = 48
+| seats4 = 18
+| map = 
+| map_size = 
+| map_caption = 
+| title = {{nowrap|[[List of chairmen of the Assembly of Turkmenistan|Chair of the Assembly]]}}
+| before_election = [[Gülşat Mämmedowa]]
+| before_party = Democratic Party of Turkmenistan
+| before_image = 
+| after_election = [[Dünýägözel Gulmanowa]]
+| after_party = Democratic Party of Turkmenistan
+| after_image = 
+}}{{Politics of Turkmenistan}}
+
+Parliamentary elections were held in [[Turkmenistan]] on 26 March 2023 to elect the 125 members of the [[Assembly of Turkmenistan|Assembly]].<ref>{{cite news |title=Turkmenistan awaits parliamentary elections |url=https://daryo.uz/en/2023/03/01/turkmenistan-awaits-parliamentary-elections |website=Daryo |date=1 March 2023 |access-date=18 March 2023 |archive-date=18 March 2023 |archive-url=https://web.archive.org/web/20230318010926/https://daryo.uz/en/2023/03/01/turkmenistan-awaits-parliamentary-elections |url-status=live }}</ref> The elections took place after the introduction of a separate constitutional authority. The Assembly ({{langx|tk|Mejlis}}) is since January 2023 the unicameral legislature of Turkmenistan.<ref name=abolishNT>{{citation |url=https://metbugat.gov.tm/newspaper/download?id=9681 |title=Cоздан высший представительный орган народной власти – Халк Маслахаты Туркменистана |publisher=[[Neytralny Turkmenistan]] |date=22 January 2023 |language=ru |archive-url=https://web.archive.org/web/20230203132214/https://metbugat.gov.tm/newspaper/download?id=9681 |access-date=21 April 2023 |archive-date=3 February 2023 |url-status=dead}}</ref><ref name=abolishRFE>{{citation |url=https://rus.azathabar.com/a/32234359.html |title=Халк Маслахаты стал самостоятельным законодательным органом, а парламент однопалатным |publisher=[[RFE/RL]] |language=ru |date=23 January 2023}}</ref> Between March 2021 and 21 January 2023 it was the lower house of the [[National Council of Turkmenistan]].<ref>{{Cite web |title=Populists and Autocrats: The Dual Threat to Global Democracy |url=https://freedomhouse.org/report/freedom-world/2017/populists-and-autocrats-dual-threat-global-democracy |access-date=2022-03-24 |website=Freedom House |language=en |archive-date=2019-10-06 |archive-url=https://web.archive.org/web/20191006113750/https://freedomhouse.org/report/freedom-world/freedom-world-2017 |url-status=live }}</ref>
+
+No prior elections in Turkmenistan have been deemed free and fair.<ref>{{Cite news |last=Bennetts |first=Marc |title=Turkmenistan's dictator ready to collar his son as successor |url=https://www.thetimes.com/uk/politics/article/turkmenistans-dictator-ready-to-collar-his-son-as-successor-djz3w8dj3 |url-status=live |archive-url=https://web.archive.org/web/20220215002803/https://www.thetimes.co.uk/article/turkmenistans-dictator-ready-to-collar-his-son-as-successor-djz3w8dj3 |archive-date=15 February 2022 |access-date=2022-03-01 |newspaper=[[The Times]] |language=en |issn=0140-0460}}</ref>
+
+==Results==
+<onlyinclude>{{Election results
+|image=[[File:Turkmenistan Mejlis 2023.svg]]
+|party1=[[Democratic Party of Turkmenistan]]|votes1=|seats1=65|sc1=+10
+|party2=[[Agrarian Party of Turkmenistan]]|votes2=|seats2=24|sc2=+13
+|party3=[[Party of Industrialists and Entrepreneurs]]|votes3=|seats3=18|sc3=+7
+|party4=Independents|votes4=|seats4=18|sc4=–30
+|total_sc=0
+|totalvotes=3185935
+|electorate=3496304
+|source=CEC (turnout),<ref>{{cite web |url=https://saylav.gov.tm/tk/news/470 |title=Türkmenistanda Saýlawlary we sala salşyklary geçirmek boýunça merkezi toparyň mejlisi geçirildi. |trans-title=A meeting of the Central Committee on Elections and Referendums was held in Turkmenistan. |date=29 March 2023 |access-date=13 April 2023 |work=Central Election Commission |archive-url=https://web.archive.org/web/20230413131315/https://saylav.gov.tm/tk/news/470 |archive-date=13 April 2023 |url-status=dead}}</ref> Turkmen Portal (seat distribution)<ref>{{cite web |url=https://turkmenportal.com/blog/59857/cik-turkmenistana-obyavil-rezultaty-vyborov-v-parlament |title=ЦИК Туркменистана объявил результаты выборов в парламент |trans-title=Central Election Commission of Turkmenistan announces results of parliamentary elections |date=29 March 2023 |access-date=13 April 2023 |work=Turkmen Portal}}</ref>
+}}</onlyinclude>
+
+==References==
+{{reflist}}
+
+{{Turkmenistani elections}}
+
+[[Category:Parliamentary elections in Turkmenistan]]
+[[Category:2023 elections in Asia|Turkmenistan]]
+[[Category:2023 in Turkmenistan|Parliament]]
+[[Category:Election and referendum articles with incomplete results]]
+[[Category:March 2023 in Turkmenistan|Parliamentary]]
+[[Category:March 2023 elections]]
+
+{{Turkmenistan-stub}}

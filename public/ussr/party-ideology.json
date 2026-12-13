@@ -1122,6 +1122,212 @@
 40
 ]
 }
+},
+"KAZ": {
+"Amanat": {
+"name": "Amanat",
+"pos": [
+55,
+70,
+55,
+25
+]
+},
+"Auyl": {
+"name": "Auyl People's Patriotic Party",
+"pos": [
+45,
+75,
+60,
+45
+]
+},
+"Respublica": {
+"name": "Respublica",
+"pos": [
+65,
+45,
+45,
+40
+]
+},
+"Aq Jol": {
+"name": "Aq Jol Democratic Party",
+"pos": [
+60,
+50,
+40,
+35
+]
+},
+"QHP": {
+"name": "People's Party of Kazakhstan",
+"pos": [
+25,
+60,
+65,
+35
+]
+},
+"JSDP": {
+"name": "Nationwide Social Democratic Party",
+"pos": [
+40,
+35,
+25,
+40
+]
+},
+"Baytaq": {
+"name": "Baytaq (Green)",
+"pos": [
+40,
+45,
+45,
+40
+]
+}
+},
+"UZB": {
+"Liberal Democratic Party": {
+"name": "Liberal Democratic Party (UzLiDeP)",
+"pos": [
+65,
+60,
+60,
+30
+]
+},
+"Milliy Tiklanish": {
+"name": "Milliy Tiklanish",
+"pos": [
+45,
+75,
+55,
+35
+]
+},
+"People's Democratic Party": {
+"name": "People's Democratic Party",
+"pos": [
+40,
+55,
+60,
+25
+]
+},
+"Adolat SDP": {
+"name": "Adolat Social Democratic Party",
+"pos": [
+35,
+50,
+60,
+30
+]
+},
+"Ecological Party": {
+"name": "Ecological Party",
+"pos": [
+45,
+50,
+55,
+40
+]
+}
+},
+"TJK": {
+"People's Democratic Party": {
+"name": "People's Democratic Party of Tajikistan",
+"pos": [
+50,
+70,
+65,
+20
+]
+},
+"Agrarian Party": {
+"name": "Agrarian Party",
+"pos": [
+40,
+70,
+60,
+30
+]
+},
+"Party of Economic Reforms": {
+"name": "Party of Economic Reforms",
+"pos": [
+60,
+55,
+60,
+35
+]
+},
+"Socialist Party": {
+"name": "Socialist Party",
+"pos": [
+30,
+60,
+65,
+30
+]
+},
+"Democratic Party": {
+"name": "Democratic Party",
+"pos": [
+45,
+50,
+55,
+35
+]
+},
+"Communist Party": {
+"name": "Communist Party",
+"pos": [
+20,
+65,
+70,
+35
+]
+}
+},
+"TKM": {
+"Democratic Party": {
+"name": "Democratic Party of Turkmenistan",
+"pos": [
+45,
+75,
+65,
+15
+]
+},
+"Agrarian Party": {
+"name": "Agrarian Party",
+"pos": [
+40,
+75,
+65,
+25
+]
+},
+"Industrialists and Entrepreneurs": {
+"name": "Party of Industrialists and Entrepreneurs",
+"pos": [
+60,
+65,
+65,
+30
+]
+},
+"Independents": {
+"name": "Independents (vetted)",
+"pos": [
+50,
+60,
+60,
+30
+]
+}
 }
 }
 }

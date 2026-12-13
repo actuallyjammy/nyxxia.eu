@@ -1,0 +1,93 @@
+{{Short description|none}}
+{{Use dmy dates|date=November 2024}}
+{{Expand Uzbek|date=October 2024}}
+{{Infobox legislative election
+| country = Uzbekistan
+| previous_election = {{nowrap|[[2019–20 Uzbek parliamentary election|2019–20]]}}
+| next_election = ''[[2029 Uzbek parliamentary election|2029]]''
+| election_date = 27 October 2024
+| seats_for_election = All 150 seats in the [[Legislative Chamber of Uzbekistan|Legislative Chamber]]
+| majority_seats = 76
+| turnout = 
+
+| party1 = Uzbekistan Liberal Democratic Party
+| leader1 = [[Abdulla Aripov]]
+| percentage1 = 34.75
+| seats1 = 64
+| last_election1 = 53
+
+| party2 = Uzbekistan National Revival Democratic Party
+| leader2 = [[Alisher Qodirov]]
+| percentage2 = 18.82
+| seats2 = 29
+| last_election2 = 36
+
+| party3 = People's Democratic Party of Uzbekistan
+| leader3 = {{ill|Ulugbek Inoyatov|uz|Ulugʻbek Inoyatov}}
+| percentage3 = 17.11
+| seats3 = 20
+| last_election3 = 22
+
+| party4 = Justice Social Democratic Party
+| leader4 = [[Robaxon Mahmudova]]
+| percentage4 = 16.20
+| seats4 = 21
+| last_election4 = 24
+
+| party5 = Ecological Party of Uzbekistan
+| leader5 = [[Narzullo Oblomurodov]]
+| percentage5 = 13.12
+| seats5 = 16
+| last_election5 = 15
+
+| map = 
+| map_caption = Results by district
+
+| title = [[Oliy Majlis#Speaker of the Legislative Chamber|Speaker]]
+| before_election = [[Nuriddinjon Ismailov]]
+| before_party = People's Democratic Party of Uzbekistan
+| after_election = [[Nuriddinjon Ismailov]]
+| after_party = People's Democratic Party of Uzbekistan
+}}{{Politics of Uzbekistan}}
+
+Parliamentary elections were held on [[Uzbekistan]] on 27 October 2024 to elect members of the [[Legislative Chamber of Uzbekistan|Legislative Chamber]].<ref>{{Cite news |date=28 August 2024 |title=Uzbekistan's October 27 parliamentary elections |url=https://euroweeklynews.com/2024/08/28/uzbekistans-october-27-parliamentary-elections-balancing-reform-and-realities/ |access-date=8 September 2024 |website=Euro Weekly News |language=en-GB}}</ref><ref>{{Cite web |date=6 September 2024 |title=Uzbekistan adopts new form of ballot papers for parliamentary elections |url=https://en.trend.az/casia/uzbekistan/3941938.html |access-date=8 September 2024 |website=Trend |language=en}}</ref>
+
+==Electoral system==
+The 150 members of the [[Legislative Chamber of Uzbekistan|Legislative Chamber]] are elected via [[parallel voting]]: half are elected in single-member constituencies via [[first-past-the-post voting]], while the other half are elected via [[closed list]] [[proportional representation]] in a single nationwide constituency with an electoral threshold of 7% using the [[Hare quota]]. If less than one-third of eligible voters participate in an election, it will be considered invalid, and if no party crosses the electoral threshold for proportional seats, the elections for the proportional seats will be considered invalid. At least 40% of candidates must be women.<ref>{{Cite web |title=Oʻzbekiston Respublikasining ayrim qonun hujjatlariga saylov va referendum oʻtkazish tartibini yanada takomillashtirishga qaratilgan oʻzgartirish va qoʻshimchalar kiritish toʻgʻrisida |url=https://saylov.uz/oz/legislation/o-zbekiston-respublikasining-ayrim-qonun-hujjatlariga-saylov-va-referendum-o-tkazish-tartibini-yanada-takomillashtirishga-qaratilgan-o-zgartirish-va-qo-shimchalar-kiritish-to-g-risida |access-date=26 September 2024 |website=Markaziy Saylov Komissiyasi}}</ref>
+
+==Results==
+<noinclude>Turnout surpassed the 33% threshold needed for the election to be valid. All candidates came from the country's five registered political parties, none of which are in opposition to the government of President [[Shavkat Mirziyoyev]].<ref>{{Cite web |date=27 October 2024 |title=Polls close in Uzbekistan's parliamentary election held without real opposition |url=https://apnews.com/article/uzbekistan-election-vote-central-asia-opposition-f748a66904c4c617d9d0288f5e6f46ca  |access-date=27 October 2024 |website=Associated Press |language=en}}</ref>
+
+Results of the election showed 64 deputies for the Movement of Entrepreneurs and Businessmen – [[Uzbekistan Liberal Democratic Party]], 29 from the [[Milliy Tiklanish|Democratic Party of Uzbekistan]], 20 from the [[People's Democratic Party of Uzbekistan]], 21 from the [[Justice Social Democratic Party|Social Democratic Party]], and 16 from the Ecological Party of Uzbekistan.<ref>{{cite web |title=Liberal Democratic Party wins majority of seats in Uzbek parliament – CEC |url=https://interfax.com/newsroom/top-stories/107091/ |website=[[Interfax]] |access-date=28 October 2024}}</ref><ref>{{cite web |last1=Mamatkulov |first1=Mukhammadsharif |last2=Auyezov |first2=Olzhas |last3=Anantharaman |first3=Muralikumar |title=Uzbekistan's Liberal Democrats lead in parliamentary election |url=https://www.reuters.com/world/asia-pacific/uzbekistans-liberal-democrats-lead-parliamentary-election-2024-10-28/ |website=[[Reuters]] |access-date=28 October 2024}}</ref></noinclude>
+
+{{Election results
+|image=[[File:Ouzbékistan Chambre legislative 2024.svg]]
+|firstround=Proportional
+|secondround=Constituency
+|party1=[[Uzbekistan Liberal Democratic Party|Liberal Democratic Party]]|votes1=5194041|seats1=26|votes1_2=|seats1_2=38|totseats1=64|sc1=+11
+|party2=[[Milliy Tiklanish]]|votes2=2812493|seats2=14|votes2_2=|seats2_2=15|totseats2=29|sc2=−7
+|party3=[[People's Democratic Party of Uzbekistan|People's Democratic Party]]|votes3=2558016|seats3=13|votes3_2=|seats3_2=7|totseats3=20|sc3=−2|color3={{party color|People's Democratic Party of Uzbekistan}}
+|party4=[[Justice Social Democratic Party|Adolat SDP]]|votes4=2420857|seats4=12|votes4_2=|seats4_2=9|totseats4=21|sc4=−3
+|party5=[[Ecological Party of Uzbekistan|Ecological Party]]|votes5=1960764|seats5=10|votes5_2=|seats5_2=6|totseats5=16|sc5=+1
+|total_sc=0
+|invalid=81358|invalid2=
+|totalvotes=|totalvotes2=
+|electorate=19944859|electorate2=
+|source=[https://saylov.uz/oz/press_service_in/o-zbekiston-respublikasi-oliy-majlisi-qonunchilik-palatasi-va-mahalliy-kengashlar-deputatlari-saylovining-dastlabki-natijalari28 MSK], [https://saylov.uz/oz/press_service_in/yagona-saylov-okrugi-bo-yicha-saylov-natijalari-rasman-tasdiqlandi-va-deputatlik-mandatlari-siyosiy-partiyalar-o-rtasida-taqsimlandi MSK]
+}}
+
+==Aftermath==
+The [[Organization for Security and Co-operation in Europe]] criticized the election for the lack of "a genuine choice" for voters, since all parliamentary parties are loyal to the President and opposition is suppressed. However, the organization also praised the reforms to the voting system that reserved more seats for women.<ref>{{cite web |title=Voters lacked a genuine choice in Uzbekistan's technically well-prepared parliamentary elections |url=https://www.osce.org/odihr/elections/579385 |website=[[Organization for Security and Co-operation in Europe]] |access-date=28 October 2024}}</ref>
+
+==References==
+{{Reflist}}
+
+{{Uzbekistani elections}}
+
+[[Category:2024 elections in Asia|Uzbekistan]]
+[[Category:October 2024 in Uzbekistan|Parliamentary election]]
+[[Category:Parliamentary elections in Uzbekistan]]
+[[Category:Election and referendum articles with incomplete results]]
+
+
+{{Asia-election-stub}}
