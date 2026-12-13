@@ -81,7 +81,7 @@
   function run(base, S) {
     const parties = S.parties, N = parties.length, ids = parties.map(p => p.id), P = Object.fromEntries(parties.map(p => [p.id, p]));
     const idx = Object.fromEntries(ids.map((id, i) => [id, i]));
-    const alpha = S.alpha ?? 0.6, lam = (S.lambda ?? 0.45) * (S.ideaSpread > 0 ? 8 : 1), kappa = S.kappa ?? 1.0;   // without local vote memory, ideology alone has to carry regional differences
+    const alpha = S.alpha ?? 0.6, lam = (S.lambda ?? 0.45), kappa = S.kappa ?? 1.0;   // without local vote memory, ideology alone has to carry regional differences
     const totShare = parties.reduce((a, p) => a + Math.max(0, p.share), 0) || 1;
     const target = parties.map(p => Math.max(0, p.share) / totShare);
     const D = base.districts, nD = D.length;
@@ -97,7 +97,11 @@
     }
     // 2. calibrate party intercepts so that the district-average list vote equals the target
     const dd = D.map((_, d) => ids.map((id, k) => lam * dist2(ideal[d], parties[k].pos)));
-    const mem = D.map((_, d) => ids.map(id => (base.n[id] > 0 && v0[d][id] > 0 && kappa && !P[id].fresh ? kappa * Math.log(v0[d][id] / base.n[id]) : 0)));
+    // parties without local vote memory get a stable random local taste per district (seeded by district number and party id) so regional strongholds still exist
+    const hash = (n, id) => { let h = 2166136261 ^ n; for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619); h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+    const gh = (n, id) => { const u1 = hash(n, id + 'a') || 1e-9, u2 = hash(n, id + 'b'); return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2); };
+    const sig = S.localTaste || 0;
+    const mem = D.map((dm, d) => ids.map(id => (P[id].fresh ? sig * gh(dm.n, id) : base.n[id] > 0 && v0[d][id] > 0 && kappa ? kappa * Math.log(v0[d][id] / base.n[id]) : 0)));
     const b = target.map(t => (t > 0 ? Math.log(t) : -Infinity));
     const shares = D.map(() => new Array(N).fill(0));
     const softmaxAll = () => {
@@ -118,7 +122,8 @@
     softmaxAll();
 
     // 3. first-past-the-post
-    const inc = S.inc ?? 0, tact = S.tact ?? 0.5, noise = S.noise ?? 0.2;
+    const urFresh = !!(P.UR && P.UR.fresh);   // a renamed first slot is no longer the incumbent party, so no incumbent bonus / anti-incumbent tactical voting
+    const inc = urFresh ? 0 : S.inc ?? 0, tact = urFresh ? 0 : S.tact ?? 0.5, noise = S.noise ?? 0.2;
     const alliances = (S.alliances || []).map(A => ({ ...A, members: A.members.filter(m => P[m]) })).filter(A => A.members.length >= 2);
     const fields = (p, n) => p.fptp.run === 'all' || (p.fptp.run === 'selected' && (p.fptp.districts || []).includes(n));
     const urIdx = idx.UR;
