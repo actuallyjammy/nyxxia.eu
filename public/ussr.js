@@ -213,6 +213,7 @@
     if (added) { renderShares(); }
   }
   function update() {
+    if ($('gfit') && document.activeElement !== $('gfit')) $('gfit').value = state.gfit ?? 1.2; $('v_gfit').textContent = (state.gfit ?? 1.2).toFixed(1) + '×';
     if ($('spread') && document.activeElement !== $('spread')) $('spread').value = state.spread ?? 2.5; $('v_spread').textContent = (state.spread ?? 2.5).toFixed(1) + '×';
     syncGlobals(); state.sovOf = sovRu; { const fr = state.parties.some(p => p.fresh), sp = state.spread ?? 2.5; state.localTaste = sp * 0.1; state.ideaSpread = fr ? sp / 2.5 : 0; state.ideaLam = fr ? 2 : 1; }
     /* renamed slots: ideology (stretched across districts) carries most of the local variation, random taste only a little */
@@ -252,6 +253,7 @@
     $('partyDlg').showModal(); $('pf_name').focus();
   }
   $('spread').oninput = () => { state.spread = +$('spread').value; schedule(); };
+  $('gfit').oninput = () => { state.gfit = +$('gfit').value; schedule(); };
   $('modes').onclick = e => { const b = e.target.closest('button'); if (!b || b.dataset.k === U.mode) return; U.mode = b.dataset.k; U.over = {}; schedule(); };
   /* ---------- all-union computation ---------- */
   const d2 = (a, b) => b.reduce((s, v, i) => s + ((a[i] ?? 50) - v) ** 2, 0);
@@ -265,6 +267,8 @@
   const customOf = (rep, key) => { const g = U.globals.find(x => x.id === key); if (g) return g; const e = ED(rep); return e && (e.custom || []).find(c => c.id === key); };
 
   /* ---------- 5th axis: all-union centre (0) <-> republic sovereignty (100) -- my own regional estimates, not data ---------- */
+  // per-axis weights in ideological distance: economy, social, geopolitics (1.5x the old 2.2), style, centre-vs-sovereignty (3x a baseline weight of 1)
+  E.setWeights([1.0, 0.8, 3.3, 0.9, 3.0]);
   const REP_SOV = { EST: 92, LVA: 92, LTU: 94, GEO: 88, ARM: 80, MDA: 75, AZE: 68, UKR: 55, UZB: 55, KAZ: 48, TJK: 55, TKM: 62, KGZ: 58, BLR: 45 };
   const UKR_SOV = [[/Львів|Івано-Франків|Терноп/, 90], [/Волин|Рівн|Закарпат|Чернівец/, 80], [/Київ$|м\.Київ/, 70], [/Донец|Луган|Крим|Севастоп/, 25], [/Дніпро|Запоріж|Миколаїв|Одес|Харків|Херсон/, 40]];
   const RU_SOV = [[/Татарстан/, 85], [/Саха|Якут/, 80], [/Тыва|Тува/, 75], [/Башкортостан/, 70], [/Чечен|Дагестан|Ингуш|Кабардин|Карачаев|Осети/, 62], [/Республика|автономн/, 66], [/Москва$|Город Москва/, 22], [/Санкт-Петербург/, 40], [/Калининград/, 50], [/Приморск|Хабаровск|Сахалин|Камчат|Магадан|Забайкал|Амурск|Иркутск|Новосибирск|Красноярск/, 52], [/Краснодар|Ставрополь|Ростов|Волгоград/, 35]];
@@ -298,7 +302,6 @@
     });
   }
   let GADJ = {};
-  const GLAM = 1.2;
   function repCentre(rep) {
     const r = UD.republics[rep], v = variantOf(rep), c = [0, 0, 0, 0, 0]; let t = 0, sv = 0, sw = 0;
     r.districts.forEach(b => { const L = b.lists[v] || b.lists[r.default]; for (const k in L) { if (NOWIN.test(k)) continue; const ps = posOf(rep, k); t += b.weight * L[k]; for (let a = 0; a < 4; a++) c[a] += b.weight * L[k] * ps[a]; } sv += b.weight * sovBlock(rep, b); sw += b.weight; });
@@ -308,7 +311,7 @@
     GADJ = {}; if (!U.globals.length) return;
     const reps = Object.keys(UD.republics).filter(k => k !== 'BLR'), cen = {}; reps.forEach(k => { cen[k] = repCentre(k); });
     const pw = reps.reduce((a, k) => a + POP[k], 0);
-    U.globals.forEach(g => { const pos = pd5(g.pos), f = {}; reps.forEach(k => { f[k] = Math.exp(-GLAM * E.dist2(cen[k], pos)); }); const Z = reps.reduce((a, k) => a + POP[k] * f[k], 0) / pw || 1; reps.forEach(k => { (GADJ[k] = GADJ[k] || {})[g.id] = f[k] / Z; }); });
+    U.globals.forEach(g => { const pos = pd5(g.pos), f = {}; reps.forEach(k => { f[k] = Math.exp(-(state.gfit ?? 1.2) * E.dist2(cen[k], pos)); }); const Z = reps.reduce((a, k) => a + POP[k] * f[k], 0) / pw || 1; reps.forEach(k => { (GADJ[k] = GADJ[k] || {})[g.id] = f[k] / Z; }); });
   }
   function modelRep(rep, blocks, nt, tv, v, e) {
     const baseKeys = Object.keys(nt), custom = (e.custom || []).concat(U.globals), keys = baseKeys.concat(custom.map(c => c.id)), N = keys.length;

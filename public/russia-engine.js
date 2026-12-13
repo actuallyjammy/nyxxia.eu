@@ -6,9 +6,10 @@
    with optional joint candidates (alliances). */
 (function (root) {
   'use strict';
-  const W = [1.0, 0.8, 2.2, 0.9, 0.6];            // axis weights in ideological distance (5th = all-union centre vs republic sovereignty; neutral until parties differ on it)
+  let W = [1.0, 0.8, 2.2, 0.9, 0.6];            // axis weights in ideological distance (5th = all-union centre vs republic sovereignty; neutral until parties differ on it)
   const NAX = W.length, pad = p => (p.length >= NAX ? p : p.concat(Array(NAX - p.length).fill(50)));
-  const WSUM = W.reduce((a, b) => a + b, 0);
+  let WSUM = W.reduce((a, b) => a + b, 0);
+  const setWeights = w => { W = w.slice(); WSUM = W.reduce((a, b) => a + b, 0); };   // lets a page choose its own per-axis weights
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const LISTMAP = { 'Я': 'YAB', 'ЕР': 'UR', 'КПРФ': 'KPRF', 'ЛДПР': 'LDPR', 'НЛ': 'NP', 'СР': 'SR', 'ЗЕЛ': 'GA', 'ПП': 'PEN', 'КР': 'CR', 'РОД': 'ROD', 'ППД': 'PDD' };
   const CANDMAP = { er: 'UR', kprf: 'KPRF', ldpr: 'LDPR', nl: 'NP', sr: 'SR', yab: 'YAB', zel: 'GA' };
@@ -97,7 +98,8 @@
     if (S.ideaSpread > 0) for (let a = 0; a < NAX; a++) {
       const mB = ideal.reduce((x, id) => x + id[a], 0) / ideal.length, sdB = Math.sqrt(ideal.reduce((x, id) => x + (id[a] - mB) ** 2, 0) / ideal.length) || 1;
       const mN = parties.reduce((x, p, k) => x + target[k] * p.pos[a], 0), sdN = Math.sqrt(parties.reduce((x, p, k) => x + target[k] * (p.pos[a] - mN) ** 2, 0));
-      ideal.forEach(id => { id[a] = clamp(mN + (id[a] - mB) / sdB * sdN * S.ideaSpread, 0, 100); });
+      const sc = a === 4 ? 1 : sdN / sdB * S.ideaSpread;   // sovereignty: keep the districts' own (estimated) regional spread instead of stretching it to the parties' spread
+      ideal.forEach(id => { id[a] = clamp(mN + (id[a] - mB) * sc, 0, 100); });
     }
     // 2. calibrate party intercepts so that the district-average list vote equals the target
     const dd = D.map((_, d) => ids.map((id, k) => lam * dist2(ideal[d], parties[k].pos)));
@@ -222,5 +224,5 @@
     return out;
   }
 
-  root.RUEngine = { makeBase, defaultParties, run, dist2, BASELINES, hare };
+  root.RUEngine = { makeBase, defaultParties, run, dist2, setWeights, BASELINES, hare };
 })(typeof window !== 'undefined' ? window : globalThis);
