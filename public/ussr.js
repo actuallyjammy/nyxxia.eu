@@ -271,9 +271,9 @@
   E.setWeights([1.0, 0.8, 3.3, 0.9, 3.0]);
   const REP_SOV = { EST: 92, LVA: 92, LTU: 94, GEO: 88, ARM: 80, MDA: 75, AZE: 68, UKR: 55, UZB: 55, KAZ: 48, TJK: 55, TKM: 62, KGZ: 58, BLR: 45 };
   const UKR_SOV = [[/Львів|Івано-Франків|Терноп/, 90], [/Волин|Рівн|Закарпат|Чернівец/, 80], [/Київ$|м\.Київ/, 70], [/Донец|Луган|Крим|Севастоп/, 25], [/Дніпро|Запоріж|Миколаїв|Одес|Харків|Херсон/, 40]];
-  const RU_SOV = [[/Татарстан/, 85], [/Саха|Якут/, 80], [/Тыва|Тува/, 75], [/Башкортостан/, 70], [/Чечен|Дагестан|Ингуш|Кабардин|Карачаев|Осети/, 62], [/Республика|автономн/, 66], [/Москва$|Город Москва/, 22], [/Санкт-Петербург/, 40], [/Калининград/, 50], [/Приморск|Хабаровск|Сахалин|Камчат|Магадан|Забайкал|Амурск|Иркутск|Новосибирск|Красноярск/, 52], [/Краснодар|Ставрополь|Ростов|Волгоград/, 35]];
+  const RU_SOV = [[/Татарстан/, 85], [/Чечен/, 75], [/Дагестан/, 70], [/Башкортостан/, 70], [/Тыва|Тува/, 65], [/Саха|Якут/, 60], [/Ингуш|Кабардин|Карачаев|Осети/, 55], [/Республика/, 45], [/автономн/, 30], [/Город Москва|Москва$/, 8], [/Санкт-Петербург/, 15], [/Калининград/, 25], [/Приморск|Хабаровск|Сахалин|Камчат|Магадан|Забайкал|Амурск|Иркутск|Новосибирск|Красноярск/, 25], [/Краснодар|Ставрополь|Ростов|Волгоград/, 12]];
   const sovBlock = (rep, b) => { const t = (b.units || []).join(' '); if (rep === 'UKR') { for (const [re, v] of UKR_SOV) if (re.test(t)) return v; return 62; } return REP_SOV[rep] ?? 50; };
-  const sovRu = d => { const t = (d.region || '') + ' ' + (d.name || ''); for (const [re, v] of RU_SOV) if (re.test(t)) return v; return 40; };
+  const sovRu = d => { const t = ((G.regions[d.region] || {}).name || '') + ' ' + (d.name || ''); for (const [re, v] of RU_SOV) if (re.test(t)) return v; return 15; };
   const pd5 = p => (p.length >= 5 ? p : p.concat(Array(5 - p.length).fill(50)));
   const posOf = (rep, key) => { const e = ED(rep), c = customOf(rep, key); if (c) return pd5(c.pos); if (e && e.pos && e.pos[key]) return pd5(e.pos[key]); const p = ppos(rep, key); return p ? pd5(p.pos) : [50, 50, 50, 50, 50]; };
   const pname = (rep, key) => { const c = customOf(rep, key); if (c) return c.name; const p = ppos(rep, key); return p ? p.name : key; };

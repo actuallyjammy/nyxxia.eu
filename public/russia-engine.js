@@ -98,8 +98,8 @@
     if (S.ideaSpread > 0) for (let a = 0; a < NAX; a++) {
       const mB = ideal.reduce((x, id) => x + id[a], 0) / ideal.length, sdB = Math.sqrt(ideal.reduce((x, id) => x + (id[a] - mB) ** 2, 0) / ideal.length) || 1;
       const mN = parties.reduce((x, p, k) => x + target[k] * p.pos[a], 0), sdN = Math.sqrt(parties.reduce((x, p, k) => x + target[k] * (p.pos[a] - mN) ** 2, 0));
-      const sc = a === 4 ? 1 : sdN / sdB * S.ideaSpread;   // sovereignty: keep the districts' own (estimated) regional spread instead of stretching it to the parties' spread
-      ideal.forEach(id => { id[a] = clamp(mN + (id[a] - mB) * sc, 0, 100); });
+      if (a === 4) continue;   // sovereignty: districts keep their own estimated absolute values (not re-centred on the parties)
+      ideal.forEach(id => { id[a] = clamp(mN + (id[a] - mB) / sdB * sdN * S.ideaSpread, 0, 100); });
     }
     // 2. calibrate party intercepts so that the district-average list vote equals the target
     const dd = D.map((_, d) => ids.map((id, k) => lam * dist2(ideal[d], parties[k].pos)));
