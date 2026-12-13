@@ -42,7 +42,7 @@ by={u['name']:u for u in m['units'] if not u['sub_unit']}; assert set(order)==se
 R['MDA']={'name':'Moldova','parties':m['parties'],'variants':['official'],'default':'official','units':[{'name':n,'w':by[n]['votes'],'lists':{'official':by[n]['list']}} for n in order],'quality':'sourced; geographic order is mine'}
 # Ukraine (2019 list; to be reallocated using 2014)
 u=load('ukraine.json'); UP=sorted({p for x in u['units'] for p in x['list']})
-R['UKR']={'name':'Ukraine','parties':UP,'variants':['list2019'],'default':'list2019','units':[{'name':'#%d %s'%(x['n'],x['region']),'w':x['votes'],'lists':{'list2019':x['list']}} for x in u['units']],'quality':'official 2019; SN wave, needs 2014 reallocation; excludes 26 occupied districts'}
+R['UKR']={'name':'Ukraine','parties':UP,'variants':['list2019','realloc'],'default':'realloc','units':[{'name':'#%d %s'%(x['n'],x['region']),'w':x['votes'],'lists':{'list2019':x['list'],'realloc':x['realloc']}} for x in u['units']],'quality':'official 2019 and 2014 lists; SN vote reallocated by my method (tools/ussr/ukraine_realloc.py); excludes 26 occupied districts'}
 out={'seats':{'Russia':225,**SEATS},'total_fptp':500,'republics':{}}
 for k,r in R.items():
     n=SEATS[k]; r['districts']=slice_units(r.pop('units'),n); r['fptp_seats']=n; out['republics'][k]=r
