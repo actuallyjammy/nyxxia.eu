@@ -507,12 +507,16 @@
         en.ids.forEach((id, k) => { const c = cand[k]; if (c) { c.used = true; items.push({ id, ix: Math.floor((c.x - bb[0]) / g), iy: Math.floor((c.y - bb[1]) / g) }); } });
       });
       const mx = Math.min(...items.map(i => i.ix)), my = Math.min(...items.map(i => i.iy)); items.forEach(i => { i.ix -= mx; i.iy -= my; });
-      return { rep, items, w: Math.max(...items.map(i => i.ix)) + 1, h: Math.max(...items.map(i => i.iy)) + 1, c: [(bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2] };
+      return { rep, items, g, bb, mx, my, w: Math.max(...items.map(i => i.ix)) + 1, h: Math.max(...items.map(i => i.iy)) + 1, c: [(bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2] };
     }).sort((a, b) => b.items.length - a.items.length);
     const placed = [], labels = [];
     patches.forEach(pa => {
-      const [tx, ty] = where(pa.c), wx = Math.round(tx - pa.w / 2), wy = Math.round(ty - pa.h / 2); let best = null;
+      // Moldova lies inside Ukraine's outline box, so lay it out on Ukraine's own tile grid: it then touches the same neighbours as on the map
+      // (north-west of the southern blocks) instead of being extrapolated from the Russian tiles
+      const Q = pa.rep === 'MDA' ? patches.find(x => x.rep === 'UKR' && x.best) : null;
+      const [tx, ty] = Q ? [Q.best[0] + (pa.c[0] - Q.bb[0]) / Q.g - Q.mx, Q.best[1] + (pa.c[1] - Q.bb[1]) / Q.g - Q.my] : where(pa.c), wx = Math.round(tx - pa.w / 2), wy = Math.round(ty - pa.h / 2); let best = null;
       for (let R = 0; R < 90 && !best; R++) { let bd = 1e9; for (let dx = -R; dx <= R; dx++) for (let dy = -R; dy <= R; dy++) { if (Math.max(Math.abs(dx), Math.abs(dy)) !== R) continue; if (pa.items.every(i => !occ.has((wx + dx + i.ix) + ',' + (wy + dy + i.iy)))) { const d = dx * dx + dy * dy; if (d < bd) { bd = d; best = [wx + dx, wy + dy]; } } } }
+      pa.best = best;
       pa.items.forEach(i => { occ.add((best[0] + i.ix) + ',' + (best[1] + i.iy)); placed.push({ rep: pa.rep, id: i.id, x: best[0] + i.ix, y: best[1] + i.iy }); });
       labels.push({ rep: pa.rep, x: best[0] + pa.w / 2, y: best[1] + pa.h / 2 });
     });
