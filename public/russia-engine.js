@@ -88,11 +88,11 @@
 
     // 1. per-district baseline vote vector v0 and ideological ideal point (from the baseline parties' CURRENT positions)
     const v0 = D.map(d => { const o = {}; base.ids.forEach(i => { o[i] = alpha * d.c[i] + (1 - alpha) * base.n[i]; }); return o; });
-    const ideal = v0.map(v => { const out = [0, 0, 0, 0]; let s = 0; base.ids.forEach(i => { if (!P[i]) return; s += v[i]; for (let a = 0; a < 4; a++) out[a] += v[i] * P[i].pos[a]; }); return out.map(x => (s ? x / s : 50)); });
+    const ideal = v0.map(v => { const out = [0, 0, 0, 0]; let s = 0; base.ids.forEach(i => { if (!P[i]) return; const ps = P[i].fresh && P[i].basePos ? P[i].basePos : P[i].pos; s += v[i]; for (let a = 0; a < 4; a++) out[a] += v[i] * ps[a]; }); return out.map(x => (s ? x / s : 50)); });
 
     // 2. calibrate party intercepts so that the district-average list vote equals the target
     const dd = D.map((_, d) => ids.map((id, k) => lam * dist2(ideal[d], parties[k].pos)));
-    const mem = D.map((_, d) => ids.map(id => (base.n[id] > 0 && v0[d][id] > 0 && kappa ? kappa * Math.log(v0[d][id] / base.n[id]) : 0)));
+    const mem = D.map((_, d) => ids.map(id => (base.n[id] > 0 && v0[d][id] > 0 && kappa && !P[id].fresh ? kappa * Math.log(v0[d][id] / base.n[id]) : 0)));
     const b = target.map(t => (t > 0 ? Math.log(t) : -Infinity));
     const shares = D.map(() => new Array(N).fill(0));
     const softmaxAll = () => {

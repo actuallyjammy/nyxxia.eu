@@ -57,7 +57,7 @@
     const old = state, customSum = old.parties.filter(p => p.custom).reduce((a, p) => a + p.share, 0);
     base = E.makeBase(REAL, G, v);
     const fresh0 = E.defaultParties(base, TABLE);
-    fresh0.forEach(p => { const o = old.parties.find(x => x.id === p.id); if (o) { p.pos = o.pos; p.fptp = o.fptp; p.name = o.name; p.color = o.color; p.short = o.short; } p.share = +(base.n[p.id] * (100 - customSum)).toFixed(3); });
+    fresh0.forEach(p => { const o = old.parties.find(x => x.id === p.id); if (o) { p.fresh = o.fresh; p.basePos = o.basePos; p.pos = o.pos; p.fptp = o.fptp; p.name = o.name; p.color = o.color; p.short = o.short; } p.share = +(base.n[p.id] * (100 - customSum)).toFixed(3); });
     state = { ...old, variant: v, parties: [...fresh0, ...old.parties.filter(p => p.custom)] };
   }
   function setShare(id, v) {
@@ -118,7 +118,7 @@
   $('loadSet').onclick = () => {
     if (!ask('Replace the current parties (and alliances) with the "Party of Regions" set?')) return;
     state.parties = state.parties.filter(p => !p.custom); state.alliances = [];
-    SET.forEach(([id, name, color, pos, share]) => { const p = P(id); if (!p) return; p.name = name; p.short = name.split(/\s+/).map(w => w[0]).join('').slice(0, 4).toUpperCase(); p.color = color; p.pos = pos.slice(); p.share = share; p.fptp = { run: 'all', bonus: 0, districts: [] }; });
+    SET.forEach(([id, name, color, pos, share]) => { const p = P(id); if (!p) return; p.name = name; p.short = name.split(/\s+/).map(w => w[0]).join('').slice(0, 4).toUpperCase(); p.color = color; p.pos = pos.slice(); p.share = share; const t0 = TABLE.find(x => x.id === id); p.fresh = true; p.basePos = t0 ? t0.pos.slice() : pos.slice(); p.fptp = { run: 'all', bonus: 0, districts: [] }; });
     renderShares(); renderAlliances(); renderPartyCards(); schedule();
   };
 
