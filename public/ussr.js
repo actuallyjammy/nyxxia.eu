@@ -31,7 +31,7 @@
     official: { label: 'Official as published', blurb: 'Published results only, no corrections.', v: { GEO: 'official', UKR: 'list2019' } },
     scenario: { label: 'Illustrative: weaker ruling parties', blurb: 'My own scenario: ruling parties lose ground in AZE, KAZ, UZB, TJK, TKM. Not a measurement.', v: { GEO: 'exit', UKR: 'realloc', AZE: 'lessYAP', KAZ: 'lessRuling', UZB: 'lessRuling', TJK: 'lessRuling', TKM: 'lessRuling' } }
   };
-  let UD, IDEO, MAP, U = { mode: 'untampered', over: {}, edits: {} }, out = null, colorBy = 'party', focusKey = null, hemiBy = 'party', selRep = null, selBlock = null, pcache = {};
+  let UD, IDEO, MAP, U = { mode: 'untampered', over: {}, edits: {}, globals: [] }, out = null, colorBy = 'party', focusKey = null, hemiBy = 'party', selRep = null, selBlock = null, pcache = {};
 
   let base = null, state = null, res = null, focus = null, sel = null, raf = 0, sortKey = 'n', sortDir = -1, view = 'map';
 
@@ -44,7 +44,7 @@
   function load() {
     try {
       const a = JSON.parse(localStorage.getItem(LS));
-      if (a && validRu(a.ru)) { if (a.u && MODES[a.u.mode]) U = { mode: a.u.mode, over: a.u.over || {}, edits: a.u.edits || {} }; base = E.makeBase(REAL, G, a.ru.variant); return a.ru; }
+      if (a && validRu(a.ru)) { if (a.u && MODES[a.u.mode]) U = { mode: a.u.mode, over: a.u.over || {}, edits: a.u.edits || {}, globals: a.u.globals || [] }; base = E.makeBase(REAL, G, a.ru.variant); return a.ru; }
       const o = JSON.parse(localStorage.getItem(LS_OLD)); // adopt what was saved on the old Russia page
       if (validRu(o)) { base = E.makeBase(REAL, G, o.variant); return o; }
     } catch (e) {}
@@ -98,7 +98,7 @@
     if (b.dataset.act === 'edit') openPartyDlg(id);
     else if (confirm('Remove this party?')) { removeParty(id); } };
   function removeParty(id) {
-    const p = P(id); if (!p) return; state.parties = state.parties.filter(x => x.id !== id);
+    const p = P(id); if (!p) return; if (p.global) { U.globals = U.globals.filter(g => g.id !== id); renderGlobals(); } state.parties = state.parties.filter(x => x.id !== id);
     state.alliances.forEach(A => { A.members = A.members.filter(m => m !== id); }); state.alliances = state.alliances.filter(A => A.members.length >= 2);
     const tot = state.parties.reduce((a, q) => a + q.share, 0); if (tot > 0) state.parties.forEach(q => { q.share *= 100 / tot; });
     renderShares(); renderAlliances(); schedule();
@@ -151,7 +151,7 @@
       ev.preventDefault(); const name = $('pf_name').value.trim(); if (!name) { $('pf_name').focus(); return; }
       const pos = AX.map((a, i) => +$('pf_ax' + i).value), fptp = { run: $('pf_run').value, bonus: +$('pf_bonus').value, districts: p.fptp.districts || [] };
       const short = ($('pf_short').value.trim() || name.slice(0, 3)).toUpperCase().slice(0, 5), color = $('pf_color').value, share = clamp(+$('pf_share').value || 0, 0, 100);
-      if (id) { Object.assign(p, { name, short, color, pos, fptp }); setShare(id, share); }
+      if (id) { Object.assign(p, { name, short, color, pos, fptp }); setShare(id, share); if (p.global) { const g = U.globals.find(x => x.id === id); if (g) { g.name = name; g.short = short; g.color = color; g.pos = pos.slice(); } } }
       else { const np = { id: 'C' + (state.nextId++), name, short, color, pos, share: 0, fptp, custom: true }; state.parties.push(np); setShare(np.id, share); }
       $('partyDlg').close(); renderShares(); renderAlliances(); schedule();
     };
@@ -198,13 +198,41 @@
   $('allianceList').onclick = e => { const b = e.target.closest('button[data-act]'); if (b) openAllyDlg(b.closest('.alli').dataset.id); };
 
   function schedule() { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; update(); }); }
+  function syncGlobals() {
+    const ids = new Set(U.globals.map(g => g.id));
+    state.parties.filter(p => p.global && !ids.has(p.id)).forEach(p => { state.parties = state.parties.filter(x => x !== p); state.alliances.forEach(A => { A.members = A.members.filter(m => m !== p.id); }); state.alliances = state.alliances.filter(A => A.members.length >= 2); const tot = state.parties.reduce((a, q) => a + q.share, 0); if (tot > 0) state.parties.forEach(q => { q.share *= 100 / tot; }); });
+    let added = false;
+    U.globals.forEach(g => { let p = state.parties.find(x => x.id === g.id); if (!p) { p = { id: g.id, name: g.name, short: g.short, color: g.color, pos: g.pos.slice(), share: 0, fptp: { run: 'all', bonus: 0, districts: [] }, custom: true, global: true }; state.parties.push(p); setShare(g.id, g.share); added = true; } p.name = g.name; p.short = g.short; p.color = g.color; p.pos = g.pos.slice(); });
+    if (added) { renderShares(); }
+  }
   function update() {
-    res = E.run(base, state); computeUnion(); save(); syncDials(); syncShares();
+    syncGlobals(); res = E.run(base, state); computeUnion(); save(); syncDials(); syncShares();
     renderModes(); renderTop(); renderSeatTable(); recolor(); renderAlliances(); renderRegions(); renderPartyCards(); repTable();
     if (sel != null) renderSheet(); else if (selRep) { if (selBlock != null) refreshBlock(); else refreshRep(selRep); }
   }
   function renderModes() {
     $('modes').innerHTML = Object.entries(MODES).map(([k, m]) => `<button data-k="${k}" aria-pressed="${U.mode === k}"><b>${esc(m.label)}</b><span>${esc(m.blurb)}</span></button>`).join('');
+  }
+  /* ---------- global parties: one definition, runs in every republic ---------- */
+  function renderGlobals() {
+    $('globals').innerHTML = U.globals.length ? U.globals.map(g => `<div class="prow" style="--c:${g.color}" data-g="${g.id}"><span class="nm"><i class="dot"></i><span>${esc(g.name)}</span><span class="ed" style="opacity:1"><button data-act="edit" aria-label="Edit ${esc(g.name)}">✎</button><button data-act="del" aria-label="Remove">✕</button></span></span><span class="val"><small>${(+g.share).toFixed(1)}% to start</small></span></div>`).join('') : '<p class="empty" style="margin:0">None yet. A global party appears in Russia and in all 14 other republics.</p>';
+  }
+  $('globals').onclick = e => { const b = e.target.closest('button[data-act]'); if (!b) return; const id = b.closest('.prow').dataset.g; if (b.dataset.act === 'edit') openGlobalDlg(id); else if (confirm('Remove this party everywhere?')) { U.globals = U.globals.filter(g => g.id !== id); renderGlobals(); schedule(); } };
+  $('addGlobal').onclick = () => openGlobalDlg(null);
+  function openGlobalDlg(id) {
+    const g = id ? U.globals.find(x => x.id === id) : { name: '', short: '', color: PALETTE[U.globals.length % PALETTE.length], pos: [50, 50, 50, 50], share: 5 }, f = $('partyForm');
+    f.innerHTML = `<h2>${id ? 'Edit global party' : 'New global party'}</h2><p class="hint" style="margin-top:0">One party that runs in Russia and in every other republic, with the same ideology everywhere. It starts with the same list share in each; change a republic's share afterwards in its own panel.</p>
+      <div class="row2"><label class="field"><span>Name</span><input type="text" id="pf_name" maxlength="40" value="${esc(g.name)}" required></label><label class="field"><span>Short label</span><input type="text" id="pf_short" maxlength="5" value="${esc(g.short)}"></label></div>
+      <div class="row2"><label class="field"><span>Colour</span><input type="color" id="pf_color" value="${g.color}"></label><label class="field"><span>Starting list vote (%)</span><input type="number" id="pf_share" min="0" max="60" step="0.1" value="${(+g.share).toFixed(1)}"></label></div>
+      <div class="field"><span>Ideology <small>(0–100)</small></span>${AX.map((a, i) => `<div class="axfield"><span>${a.label}</span><input type="range" id="pf_ax${i}" min="0" max="100" value="${g.pos[i]}"><span id="pf_axv${i}">${g.pos[i]}</span><small>${esc(a.lo)} ↔ ${esc(a.hi)}</small></div>`).join('')}</div>
+      <div class="actions"><span class="sp"></span><button type="button" class="btn" id="pf_cancel">Cancel</button><button type="submit" class="btn primary">${id ? 'Save' : 'Add everywhere'}</button></div>`;
+    AX.forEach((a, i) => { $('pf_ax' + i).oninput = () => { $('pf_axv' + i).textContent = $('pf_ax' + i).value; }; });
+    $('pf_cancel').onclick = () => $('partyDlg').close();
+    f.onsubmit = ev => { ev.preventDefault(); const name = $('pf_name').value.trim(); if (!name) { $('pf_name').focus(); return; }
+      const v = { name, short: ($('pf_short').value.trim() || name.slice(0, 3)).toUpperCase().slice(0, 5), color: $('pf_color').value, share: clamp(+$('pf_share').value || 0, 0, 60), pos: AX.map((a, i) => +$('pf_ax' + i).value) };
+      if (id) Object.assign(g, v); else U.globals.push({ id: 'G' + Date.now().toString(36), ...v });
+      $('partyDlg').close(); renderGlobals(); schedule(); };
+    $('partyDlg').showModal(); $('pf_name').focus();
   }
   $('modes').onclick = e => { const b = e.target.closest('button'); if (!b || b.dataset.k === U.mode) return; U.mode = b.dataset.k; U.over = {}; schedule(); };
   /* ---------- all-union computation ---------- */
@@ -215,7 +243,8 @@
   }
   const ppos = (rep, key) => (IDEO.parties[rep] && IDEO.parties[rep][key]) || null;
   const ED = rep => U.edits[rep];
-  const customOf = (rep, key) => { const e = ED(rep); return e && (e.custom || []).find(c => c.id === key); };
+  const isGlobal = key => U.globals.some(g => g.id === key);
+  const customOf = (rep, key) => { const g = U.globals.find(x => x.id === key); if (g) return g; const e = ED(rep); return e && (e.custom || []).find(c => c.id === key); };
   const posOf = (rep, key) => { const e = ED(rep), c = customOf(rep, key); if (c) return c.pos; if (e && e.pos && e.pos[key]) return e.pos[key]; const p = ppos(rep, key); return p ? p.pos : [50, 50, 50, 50]; };
   const pname = (rep, key) => { const c = customOf(rep, key); if (c) return c.name; const p = ppos(rep, key); return p ? p.name : key; };
   const pcamp = (rep, key) => campOf(key, posOf(rep, key));
@@ -224,10 +253,10 @@
      party intercepts are solved so the weighted block average equals the target list share. Only used once edited. */
   const CAPRE = /^(Tashkent \(|Astana|Almaty \(|Shymkent|Dushanbe|Ashgabat|Chuy \+ Bishkek|Yerevan|Riga|Tallinn|Baku|#\d+ м\.Київ|Chișinău)/, CAPOFF = [8, -10, -8, 0];
   function modelRep(rep, blocks, nt, tv, v, e) {
-    const baseKeys = Object.keys(nt), custom = e.custom || [], keys = baseKeys.concat(custom.map(c => c.id)), N = keys.length;
+    const baseKeys = Object.keys(nt), custom = (e.custom || []).concat(U.globals), keys = baseKeys.concat(custom.map(c => c.id)), N = keys.length;
     const n0 = {}; baseKeys.forEach(k => { n0[k] = nt[k] / tv; });
     let target; const cs = custom.reduce((a, c) => a + (c.share || 0), 0) / 100;
-    if (e.shares) { const t = keys.reduce((a, k) => a + (e.shares[k] || 0), 0) || 1; target = keys.map(k => (e.shares[k] || 0) / t); }
+    if (e.shares) { const sh = k => e.shares[k] != null ? e.shares[k] : (isGlobal(k) ? customOf(rep, k).share : 0), t = keys.reduce((a, k) => a + sh(k), 0) || 1; target = keys.map(k => sh(k) / t); }
     else target = keys.map(k => customOf(rep, k) ? customOf(rep, k).share / 100 : (n0[k] || 0) * (1 - cs));
     const alpha = state.alpha ?? 0.6, lam = state.lambda ?? 0.6, kappa = state.kappa ?? 1.6, pos = keys.map(k => posOf(rep, k));
     const v0 = blocks.map(b => keys.map(k => alpha * (b.L[k] || 0) + (1 - alpha) * (n0[k] || 0)));
@@ -263,9 +292,9 @@
         for (const k in L) { nt[k] = (nt[k] || 0) + b.weight * L[k]; if (!NOWIN.test(k) && L[k] > bv) { bv = L[k]; best = k; } }
         blocks.push({ id: b.id, units: b.units, L, win: best, margin: bv, w: b.weight }); });
       const e = ED(rep); if (e && e.shares && e.svar !== v) { delete e.shares; }
-      const edited = !!(e && ((e.shares) || (e.custom && e.custom.length) || (e.pos && Object.keys(e.pos).length) || (e.bpos && Object.keys(e.bpos).length)));
+      const edited = U.globals.length > 0 || !!(e && ((e.shares) || (e.custom && e.custom.length) || (e.pos && Object.keys(e.pos).length) || (e.bpos && Object.keys(e.bpos).length)));
       let tv0 = Object.values(nt).reduce((a, x) => a + x, 0) || 1;
-      if (edited) { modelRep(rep, blocks, nt, tv0, v, e); nt = {}; blocks.forEach(b => { for (const k in b.L) nt[k] = (nt[k] || 0) + b.w * b.L[k]; }); }
+      if (edited) { modelRep(rep, blocks, nt, tv0, v, e || {}); nt = {}; blocks.forEach(b => { for (const k in b.L) nt[k] = (nt[k] || 0) + b.w * b.L[k]; }); }
       const keys = Object.keys(nt), tv = keys.reduce((a, k) => a + nt[k], 0) || 1;
       const lv = keys.map(k => (NOWIN.test(k) || ISIND.test(k) || nt[k] / tv * 100 < thr) ? 0 : nt[k]);
       const ls = lv.some(x => x > 0) ? E.hare(lv, LS_[rep]) : keys.map(() => 0);
@@ -290,6 +319,7 @@
   const scoreOf = (rep, id) => { const pos = rep === 'Russia' ? ((state.parties.find(x => x.id === id) || {}).pos || [50, 50, 50, 50]) : posOf(rep, id); return (pos[0] + pos[1]) / 2; };
   function pcolor(rep, id) {
     if (rep === 'Russia') { const q = state.parties.find(x => x.id === id); return q ? q.color : '#888'; }
+    const g = U.globals.find(x => x.id === id); if (g) return g.color;
     const k = rep + '|' + id; if (!pcache[k]) { const n = Object.keys(pcache).length; pcache[k] = `hsl(${((n * 137.508) % 360).toFixed(0)} ${[62, 52, 70][n % 3]}% ${[50, 40, 62, 46][n % 4]}%)`; } return pcache[k];
   }
   function allParties() {
@@ -351,7 +381,7 @@
   $('seatTable').addEventListener('click', e => { const tr = e.target.closest('tr.prt'); if (tr) setFocus(tr.dataset.p); });
   $('seatTable').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { const tr = e.target.closest('tr.prt'); if (tr) { e.preventDefault(); setFocus(tr.dataset.p); } } });
   function setFocus(id) { setFK('p:Russia|' + id); }
-  $('reset').onclick = () => { if (!confirm('Reset parties, alliances, dials and all-union choices to the starting point?')) return; U = { mode: 'untampered', over: {}, edits: {} }; state = fresh(state.variant); focus = null; focusKey = null; renderPresets(); renderShares(); renderAlliances(); syncDials(); schedule(); };
+  $('reset').onclick = () => { if (!confirm('Reset parties, alliances, dials and all-union choices to the starting point?')) return; U = { mode: 'untampered', over: {}, edits: {}, globals: [] }; state = fresh(state.variant); focus = null; focusKey = null; renderPresets(); renderShares(); renderAlliances(); syncDials(); schedule(); };
 
   /* ---------- map ---------- */
   const D = Object.fromEntries(G.districts.map(d => [d.n, d]));
@@ -507,7 +537,7 @@
   }
   function editRows(rep) {
     const Q = out.reps[rep];
-    return Object.values(Q.parties).sort((a, b) => b.share - a.share).map(p => `<div class="prow" style="--c:${CAMP[p.camp].c}" data-k="${esc(p.id)}"><span class="nm"><i class="dot"></i><span>${esc(p.name)}</span>${customOf(rep, p.id) ? '<span class="newtag">NEW</span>' : ''}<span class="ed"><button data-act="edit" title="Edit ideology" aria-label="Edit ${esc(p.name)}">✎</button>${customOf(rep, p.id) ? '<button data-act="del" title="Remove party" aria-label="Remove">✕</button>' : ''}</span></span>
+    return Object.values(Q.parties).sort((a, b) => b.share - a.share).map(p => `<div class="prow" style="--c:${CAMP[p.camp].c}" data-k="${esc(p.id)}"><span class="nm"><i class="dot"></i><span>${esc(p.name)}</span>${isGlobal(p.id) ? '<span class="newtag">GLOBAL</span>' : customOf(rep, p.id) ? '<span class="newtag">NEW</span>' : ''}<span class="ed"><button data-act="edit" title="Edit ideology" aria-label="Edit ${esc(p.name)}">✎</button>${customOf(rep, p.id) && !isGlobal(p.id) ? '<button data-act="del" title="Remove party" aria-label="Remove">✕</button>' : ''}</span></span>
       <span class="val"><input type="number" min="0" max="100" step="0.1" data-n="${esc(p.id)}" value="${(p.share * 100).toFixed(1)}" aria-label="${esc(p.name)} percent"><small>%</small></span><input type="range" min="0" max="70" step="0.1" data-s="${esc(p.id)}" value="${Math.min(70, p.share * 100).toFixed(1)}" aria-label="${esc(p.name)} slider"></div>`).join('');
   }
   function openRepBody(rep) {
@@ -634,7 +664,7 @@
     UD = d; IDEO = i; MAP = m;
     state = load() || fresh('aavg_yab_tr');
     computeUnion0();
-    buildMap(); renderPresets(); renderShares(); syncDials(); update();
+    buildMap(); renderPresets(); renderGlobals(); renderShares(); syncDials(); update();
   }).catch(e => { document.querySelector('.stage').innerHTML = '<section class="card"><h2>Could not load data</h2><p class="note">' + esc(e.message) + '</p></section>'; });
   function computeUnion0() { res = E.run(base, state); computeUnion(); }
 })();
