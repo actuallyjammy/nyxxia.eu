@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Tile layout for the all-union block map: one tile per FPTP seat (214 Russian districts + every republic block), placed by optimal
+assignment (Hungarian) of each tile's geographic anchor to a free cell of a grid laid over the union's land, so the tiles together keep
+the outline of the USSR. Writes public/ussr/tiles.json: {R:{district:[x,y]}, B:{rep:{block:[x,y]}}, L:{rep:[x,y]}}."""
+import json,re,os,sys,numpy as np
+from shapely.geometry import Polygon,Point,box
+from shapely.ops import unary_union
+from shapely import prepared
+from scipy.optimize import linear_sum_assignment
+from scipy.cluster.vq import kmeans2
+H=os.path.dirname(os.path.abspath(__file__)); D=H+'/../../public/ussr/'
+s=open(H+'/../../public/russia-research-geo.js').read(); RG=json.loads(s[s.index('{'):s.rindex('}')+1])
+M=json.load(open(D+'map.json'))
+XC=0; K=1.0
+def squeeze(a):                     # Siberia/Far East hold few districts but a lot of map: shrink the far east so the tile map stays compact
+    a=a.copy(); m=a[:,0]>XC; a[m,0]=XC+(a[m,0]-XC)*K; return a
+def geom(d):
+    rs=[]
+    for r in d.split('M'):
+        if not r.strip(): continue
+        a=np.array(re.findall(r'-?\d+(?:\.\d+)?',r),float).reshape(-1,2); a=squeeze(a)
+        if len(a)>=3: rs.append(Polygon(a).buffer(0))
+    return unary_union(rs)
+CELL=float(sys.argv[1]) if len(sys.argv)>1 else 62.0
+anch=[]; shapes=[]; owners=[]
+for d in RG['districts']:
+    g=geom(d['d']); shapes.append(g); owners.append('Russia'); c=g.representative_point() if False else g.centroid; anch.append(('R',None,d['n'],c.x,c.y))
+rng=np.random.default_rng(1)
+for e in M['entries']:
+    if e['rep']=='Russia': continue
+    g=geom(e['d']); shapes.append(g); owners.append(e['rep']); ids=e['blocks']
+    if len(ids)==1: c=g.centroid; anch.append(('B',e['rep'],ids[0],c.x,c.y)); continue
+    x0,y0,x1,y1=g.bounds; pg=prepared.prep(g); pts=[]
+    while len(pts)<600:
+        p=(rng.uniform(x0,x1),rng.uniform(y0,y1))
+        if pg.contains(Point(p)): pts.append(p)
+    cen,_=kmeans2(np.array(pts),len(ids),seed=3,minit='++')
+    for i,b in enumerate(sorted(ids)): anch.append(('B',e['rep'],b,*cen[i]))
+ALPHA=float(os.environ.get('ALPHA','0.6'))
+# partial density-equalising warp (separable, monotone): blend of the raw coordinate and the tile-count quantile, so crowded areas
+# get room and the near-empty far east stops sprawling, while the outline stays recognisable
+Ax=np.array([a[3] for a in anch]); Ay=np.array([a[4] for a in anch])
+def mkwarp(v):
+    q=np.sort(v); lo,hi=q[0]-300,q[-1]+300; xs=np.concatenate([[lo],q,[hi]]); u=np.concatenate([[0],(np.arange(len(q))+.5)/len(q),[1]])
+    from scipy.ndimage import uniform_filter1d
+    u=uniform_filter1d(u,15,mode='nearest'); span=hi-lo
+    return lambda t:(1-ALPHA)*np.asarray(t)+ALPHA*(lo+np.interp(t,xs,u)*span)
+wx,wy=mkwarp(Ax),mkwarp(Ay)
+from shapely.ops import transform
+wt=lambda g:transform(lambda x,y,z=None:(wx(x),wy(y)),g).buffer(0.5)
+shapes=[wt(g) for g in shapes]; outl=[wt(geom(o['d'])) for o in M['outlines']]
+anch=[(a[0],a[1],a[2],float(wx(a[3])),float(wy(a[4]))) for a in anch]
+land=unary_union(shapes+outl).buffer(CELL*0.35)
+x0,y0,x1,y1=land.bounds; pl=prepared.prep(land)
+cols=int((x1-x0)/CELL)+1; rows=int((y1-y0)/CELL)+1; cells=[]
+for i in range(cols):
+    for j in range(rows):
+        cx,cy=x0+(i+.5)*CELL,y0+(j+.5)*CELL
+        if pl.contains(Point(cx,cy)):
+            P=Point(cx,cy); ow=next((owners[k] for k,g in enumerate(shapes) if g.contains(P)),None); cells.append((i,j,cx,cy,ow))
+print(len(anch),'tiles',len(cells),'cells')
+A=np.array([(a[3],a[4]) for a in anch]); C=np.array([(c[2],c[3]) for c in cells])
+cost=((A[:,None,:]-C[None,:,:])**2).sum(-1)
+PEN=float(os.environ.get('PEN','3'))*CELL*CELL                 # a tile prefers a cell that lies inside its own republic
+trep=np.array([('Russia' if a[0]=='R' else a[1]) for a in anch]); cown=np.array([c[4] or '' for c in cells])
+cost=cost+PEN*((cown[None,:]!=trep[:,None])&(cown[None,:]!=''))
+ri,ci=linear_sum_assignment(cost)
+out={'R':{},'B':{},'L':{}}
+for r,c in zip(ri,ci):
+    k,rep,id_,_,_=anch[r]; i,j=cells[c][:2]
+    if k=='R': out['R'][str(id_)]=[int(i),int(j)]
+    else: out['B'].setdefault(rep,{})[str(id_)]=[int(i),int(j)]
+for rep,bl in out['B'].items():
+    v=np.array(list(bl.values())); out['L'][rep]=[float(v[:,0].mean()),float(v[:,1].mean())]
+json.dump(out,open(D+'tiles.json','w'),separators=(',',':'))
+print('mean cost (cells): %.1f'%(np.sqrt(cost[ri,ci]).mean()/CELL))
+import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt
+fig,ax=plt.subplots(figsize=(16,8)); ax.set_aspect(1); ax.invert_yaxis(); ax.axis('off')
+col={'R':'#c33'}
+for r,c in zip(ri,ci):
+    k,rep,id_=anch[r][:3]; i,j=cells[c][:2]; ax.add_patch(plt.Rectangle((i,j),.9,.9,color='#c44' if k=='R' else plt.cm.tab20(hash(rep)%20)))
+for rep,(x,y) in out['L'].items(): ax.text(x+.5,y+.5,rep,fontsize=8)
+ax.set_xlim(-1,cols+1); ax.set_ylim(rows+1,-1); fig.savefig(sys.argv[2] if len(sys.argv)>2 else '/tmp/tiles.png',dpi=70)

@@ -33,7 +33,7 @@
     official: { label: 'Official as published', blurb: 'Published results only, no corrections.', v: { GEO: 'official', UKR: 'list2019', BLR: 'official' } },
     scenario: { label: 'Illustrative: weaker ruling parties', blurb: 'My own scenario: ruling parties lose ground in AZE, KAZ, UZB, TJK, TKM. Not a measurement.', v: { GEO: 'exit', UKR: 'realloc', AZE: 'lessYAP', KAZ: 'lessRuling', UZB: 'lessRuling', TJK: 'lessRuling', TKM: 'lessRuling' } }
   };
-  let UD, IDEO, MAP, U = { mode: 'untampered', over: {}, edits: {}, globals: [], replaceNative: false }, out = null, colorBy = 'party', focusKey = null, hemiBy = 'party', selRep = null, selBlock = null, pcache = {};
+  let UD, IDEO, MAP, TILES, U = { mode: 'untampered', over: {}, edits: {}, globals: [], replaceNative: false }, out = null, colorBy = 'party', focusKey = null, hemiBy = 'party', selRep = null, selBlock = null, pcache = {};
 
   let base = null, state = null, res = null, focus = null, sel = null, raf = 0, sortKey = 'n', sortDir = -1, view = 'map';
 
@@ -476,53 +476,15 @@
     // (slivers are now closed in map.json by tools/ussr/close_gaps.py, so no underlay stroke is drawn)
     const gd = svgEl('g', {}, mapSvg); G.districts.forEach(d => { const p = svgEl('path', { d: d.d, class: 'dist' }, gd); p.dataset.n = d.n; p.dataset.r = d.r; paths[d.n] = p; });
     const gr = svgEl('g', {}, mapSvg); G.regions.forEach(r => svgEl('path', { d: r.d, class: 'reg' }, gr));
-    // tile grid: Russian districts keep their layout; every other republic's blocks are placed at their geographic position
-    // (affine fit of tile cell against map position over the Russian districts), clustered around the nearest free cells
-    const C = 30, GAP = 4, PITCH = C + GAP;
-    const tp = G.districts.map(d => { const b = bbox(d.d); return [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2, ...G.tiles[d.n]]; });
-    const solve = (col, pts) => { const A = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], y = [0, 0, 0]; pts.forEach(t => { const r = [t[0], t[1], 1]; for (let i = 0; i < 3; i++) { y[i] += t.w * r[i] * t[col]; for (let j = 0; j < 3; j++) A[i][j] += t.w * r[i] * r[j]; } });
-      for (let i = 0; i < 3; i++) A[i][i] += 1e-9;
-      for (let i = 0; i < 3; i++) { let m = i; for (let j = i + 1; j < 3; j++) if (Math.abs(A[j][i]) > Math.abs(A[m][i])) m = j; [A[i], A[m]] = [A[m], A[i]]; [y[i], y[m]] = [y[m], y[i]]; for (let j = i + 1; j < 3; j++) { const f = A[j][i] / A[i][i]; for (let k = i; k < 3; k++) A[j][k] -= f * A[i][k]; y[j] -= f * y[i]; } }
-      const x = [0, 0, 0]; for (let i = 2; i >= 0; i--) { x[i] = (y[i] - [0, 1, 2].slice(i + 1).reduce((a, j) => a + A[i][j] * x[j], 0)) / A[i][i]; } return x; };
-    // local fit: the k Russian districts nearest on the map, weighted by closeness, so the western cartogram stretch is respected
-    const where = c => { const near = tp.map(t => ({ t, d: (t[0] - c[0]) ** 2 + (t[1] - c[1]) ** 2 })).sort((a, b) => a.d - b.d).slice(0, 30);
-      const sc = near[near.length - 1].d || 1, pts = near.map(o => Object.assign(o.t.slice(), { w: 1 / (o.d / sc + 0.15) }));
-      const a = solve(2, pts), b = solve(3, pts); return [a[0] * c[0] + a[1] * c[1] + a[2], b[0] * c[0] + b[1] * c[1] + b[2]]; };
-    const occ = new Set(ALL_N.map(n => G.tiles[n].join(',')));
-    // each republic becomes a patch of tiles shaped like the republic (one tile per block, laid on a grid fitted to its outline),
-    // then the patch is dropped at its geographic spot next to the Russian tiles, shifted to the nearest free cells
-    const parseRings = d => d.split('M').filter(Boolean).map(r => r.replace('Z', '').split('L').map(q => q.split(',').map(Number)));
-    const inRings = (rings, x, y) => { let c = false; for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, yi] = r[i], [xj, yj] = r[j]; if (((yi > y) !== (yj > y)) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
-    const gr_ = {}; MAP.entries.forEach(e => { if (e.rep !== 'Russia') (gr_[e.rep] = gr_[e.rep] || []).push({ ids: e.blocks, rings: parseRings(e.d) }); });
-    const blo = MAP.outlines.find(o => o.rep === 'BLR'); if (blo) gr_.BLR = [{ ids: Array.from({ length: 16 }, () => null), rings: parseRings(blo.d) }];
-    const patches = Object.entries(gr_).map(([rep, ens]) => {
-      const n = ens.reduce((a, e) => a + e.ids.length, 0), pts = ens.flatMap(e => e.rings.flat()), bb = [Math.min(...pts.map(q => q[0])), Math.min(...pts.map(q => q[1])), Math.max(...pts.map(q => q[0])), Math.max(...pts.map(q => q[1]))];
-      let g = Math.sqrt((bb[2] - bb[0]) * (bb[3] - bb[1]) / n), cells = [];
-      for (let it = 0; it < 150; it++) { cells = []; for (let x = bb[0] + g / 2; x < bb[2]; x += g) for (let y = bb[1] + g / 2; y < bb[3]; y += g) { const ei = ens.findIndex(en => inRings(en.rings, x, y)); if (ei >= 0) cells.push({ x, y, ei, used: false }); } if (cells.length >= n) break; g *= 0.96; }
-      const items = [];
-      ens.map((en, ei) => ({ en, ei })).sort((a, b) => b.en.ids.length - a.en.ids.length).forEach(({ en, ei }) => {
-        const mine = cells.filter(c => c.ei === ei), pb = en.rings.flat(), cen = mine.length ? [mine.reduce((a, c) => a + c.x, 0) / mine.length, mine.reduce((a, c) => a + c.y, 0) / mine.length] : [(Math.min(...pb.map(q => q[0])) + Math.max(...pb.map(q => q[0]))) / 2, (Math.min(...pb.map(q => q[1])) + Math.max(...pb.map(q => q[1]))) / 2];
-        const cand = cells.filter(c => !c.used).sort((a, b) => ((a.ei === ei ? 0 : 1e12) + (a.x - cen[0]) ** 2 + (a.y - cen[1]) ** 2) - ((b.ei === ei ? 0 : 1e12) + (b.x - cen[0]) ** 2 + (b.y - cen[1]) ** 2));
-        en.ids.forEach((id, k) => { const c = cand[k]; if (c) { c.used = true; items.push({ id, ix: Math.floor((c.x - bb[0]) / g), iy: Math.floor((c.y - bb[1]) / g) }); } });
-      });
-      const mx = Math.min(...items.map(i => i.ix)), my = Math.min(...items.map(i => i.iy)); items.forEach(i => { i.ix -= mx; i.iy -= my; });
-      return { rep, items, g, bb, mx, my, w: Math.max(...items.map(i => i.ix)) + 1, h: Math.max(...items.map(i => i.iy)) + 1, c: [(bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2] };
-    }).sort((a, b) => b.items.length - a.items.length);
-    const placed = [], labels = [];
-    patches.forEach(pa => {
-      // Moldova lies inside Ukraine's outline box, so lay it out on Ukraine's own tile grid: it then touches the same neighbours as on the map
-      // (north-west of the southern blocks) instead of being extrapolated from the Russian tiles
-      const Q = pa.rep === 'MDA' ? patches.find(x => x.rep === 'UKR' && x.best) : null;
-      const [tx, ty] = Q ? [Q.best[0] + (pa.c[0] - Q.bb[0]) / Q.g - Q.mx, Q.best[1] + (pa.c[1] - Q.bb[1]) / Q.g - Q.my] : where(pa.c), wx = Math.round(tx - pa.w / 2), wy = Math.round(ty - pa.h / 2); let best = null;
-      for (let R = 0; R < 90 && !best; R++) { let bd = 1e9; for (let dx = -R; dx <= R; dx++) for (let dy = -R; dy <= R; dy++) { if (Math.max(Math.abs(dx), Math.abs(dy)) !== R) continue; if (pa.items.every(i => !occ.has((wx + dx + i.ix) + ',' + (wy + dy + i.iy)))) { const d = dx * dx + dy * dy; if (d < bd) { bd = d; best = [wx + dx, wy + dy]; } } } }
-      pa.best = best;
-      pa.items.forEach(i => { occ.add((best[0] + i.ix) + ',' + (best[1] + i.iy)); placed.push({ rep: pa.rep, id: i.id, x: best[0] + i.ix, y: best[1] + i.iy }); });
-      labels.push({ rep: pa.rep, x: best[0] + pa.w / 2, y: best[1] + pa.h / 2 });
-    });
-    const allx = [...ALL_N.map(n => G.tiles[n][0]), ...placed.map(t => t.x)], ally = [...ALL_N.map(n => G.tiles[n][1]), ...placed.map(t => t.y)];
+    // tile grid: precomputed by tools/ussr/tilegrid.py (optimal assignment of every tile's geographic spot to a free cell of a grid laid
+    // over the union's land), so the tiles together keep the outline of the USSR
+    const C = 30, GAP = 4, PITCH = C + GAP, TR = TILES.R, placed = [], labels = [];
+    Object.entries(TILES.B).forEach(([rep, bl]) => Object.entries(bl).forEach(([id, c]) => placed.push({ rep, id: +id, x: c[0], y: c[1] })));
+    Object.entries(TILES.L).forEach(([rep, c]) => labels.push({ rep, x: c[0] + 0.5, y: c[1] + 0.5 }));
+    const allx = [...ALL_N.map(n => TR[n][0]), ...placed.map(t => t.x)], ally = [...ALL_N.map(n => TR[n][1]), ...placed.map(t => t.y)];
     const ox = Math.min(...allx), oy = Math.min(...ally), tcols = Math.max(...allx) - ox + 1, trows = Math.max(...ally) - oy + 1;
     const ts = svgEl('svg', { id: 'tileSvg', viewBox: `0 0 ${tcols * PITCH + 8} ${trows * PITCH + 8}`, style: 'display:none' }, null); box.appendChild(ts);
-    ALL_N.forEach(n => { const [x, y] = G.tiles[n]; const r = svgEl('rect', { x: 4 + (x - ox) * PITCH, y: 4 + (y - oy) * PITCH, width: C, height: C, rx: 4, class: 't' }, ts); r.dataset.n = n; r.dataset.r = D[n].r; rects[n] = r;
+    ALL_N.forEach(n => { const [x, y] = TR[n]; const r = svgEl('rect', { x: 4 + (x - ox) * PITCH, y: 4 + (y - oy) * PITCH, width: C, height: C, rx: 4, class: 't' }, ts); r.dataset.n = n; r.dataset.r = D[n].r; rects[n] = r;
       const t = svgEl('text', { x: 4 + (x - ox) * PITCH + C / 2, y: 4 + (y - oy) * PITCH + C / 2 }, ts); t.textContent = n; });
     blockRects = [];
     placed.forEach(t => { const r = svgEl('rect', { x: 4 + (t.x - ox) * PITCH, y: 4 + (t.y - oy) * PITCH, width: C, height: C, rx: 4, class: 't' }, ts); r.dataset.rep = t.rep; r.__b = t.id; blockRects.push(r);
@@ -782,8 +744,8 @@
   });
 
   /* ---------- boot ---------- */
-  Promise.all(['ussr/districts.json?v=4', 'ussr/party-ideology.json?v=2', 'ussr/map.json?v=3'].map(u => fetch(u).then(r => r.json()))).then(([d, i, m]) => {
-    UD = d; IDEO = i; MAP = m;
+  Promise.all(['ussr/districts.json?v=4', 'ussr/party-ideology.json?v=2', 'ussr/map.json?v=3', 'ussr/tiles.json?v=1'].map(u => fetch(u).then(r => r.json()))).then(([d, i, m, t]) => {
+    UD = d; IDEO = i; MAP = m; TILES = t;
     state = load() || fresh('aavg_yab_tr');
     computeUnion0();
     buildMap(); $('repl').checked = !!U.replaceNative; renderPresets(); renderGlobals(); renderShares(); syncDials(); update();
