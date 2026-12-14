@@ -478,23 +478,28 @@
     const gr = svgEl('g', {}, mapSvg); G.regions.forEach(r => svgEl('path', { d: r.d, class: 'reg' }, gr));
     // tile grid: precomputed by tools/ussr/tilegrid.py (optimal assignment of every tile's geographic spot to a free cell of a grid laid
     // over the union's land), so the tiles together keep the outline of the USSR
-    const C = 30, GAP = 4, PITCH = C + GAP, TR = TILES.R, placed = [], labels = [];
+    const C = 30, GAP = 6, PITCH = C + GAP, TR = TILES.R, placed = [], labels = [];
     Object.entries(TILES.B).forEach(([rep, bl]) => Object.entries(bl).forEach(([id, c]) => placed.push({ rep, id: +id, x: c[0], y: c[1] })));
     Object.entries(TILES.L).forEach(([rep, c]) => labels.push({ rep, x: c[0] + 0.5, y: c[1] + 0.5 }));
     const allx = [...ALL_N.map(n => TR[n][0]), ...placed.map(t => t.x)], ally = [...ALL_N.map(n => TR[n][1]), ...placed.map(t => t.y)];
     const ox = Math.min(...allx), oy = Math.min(...ally), tcols = Math.max(...allx) - ox + 1, trows = Math.max(...ally) - oy + 1;
-    const ts = svgEl('svg', { id: 'tileSvg', viewBox: `0 0 ${tcols * PITCH + 8} ${trows * PITCH + 8}`, style: 'display:none' }, null); box.appendChild(ts);
-    ALL_N.forEach(n => { const [x, y] = TR[n]; const r = svgEl('rect', { x: 4 + (x - ox) * PITCH, y: 4 + (y - oy) * PITCH, width: C, height: C, rx: 4, class: 't' }, ts); r.dataset.n = n; r.dataset.r = D[n].r; rects[n] = r;
-      const t = svgEl('text', { x: 4 + (x - ox) * PITCH + C / 2, y: 4 + (y - oy) * PITCH + C / 2 }, ts); t.textContent = n; });
+    // extra room between republics: each republic's tiles are nudged away from Russia's centre by SP px, so every border has a small visible space
+    const SP = 3, repOf = {}; ALL_N.forEach(n => { (repOf.Russia = repOf.Russia || []).push(TR[n]); }); placed.forEach(t => (repOf[t.rep] = repOf[t.rep] || []).push([t.x, t.y]));
+    const cen = r => { const v = repOf[r]; return [v.reduce((a, c) => a + c[0], 0) / v.length, v.reduce((a, c) => a + c[1], 0) / v.length]; }, c0 = cen('Russia'), off = { Russia: [0, 0] };
+    Object.keys(repOf).forEach(r => { if (r === 'Russia') return; const c = cen(r), dx = c[0] - c0[0], dy = c[1] - c0[1], L = Math.hypot(dx, dy) || 1; off[r] = [SP * dx / L, SP * dy / L]; });
+    const PX = (r, x) => 4 + SP + (x - ox) * PITCH + off[r][0], PY = (r, y) => 4 + SP + (y - oy) * PITCH + off[r][1];
+    const ts = svgEl('svg', { id: 'tileSvg', viewBox: `0 0 ${tcols * PITCH + 8 + 2 * SP} ${trows * PITCH + 8 + 2 * SP}`, style: 'display:none' }, null); box.appendChild(ts);
+    ALL_N.forEach(n => { const [x, y] = TR[n]; const r = svgEl('rect', { x: PX('Russia', x), y: PY('Russia', y), width: C, height: C, rx: 4, class: 't' }, ts); r.dataset.n = n; r.dataset.r = D[n].r; rects[n] = r;
+      const t = svgEl('text', { x: PX('Russia', x) + C / 2, y: PY('Russia', y) + C / 2 }, ts); t.textContent = n; });
     blockRects = [];
-    placed.forEach(t => { const r = svgEl('rect', { x: 4 + (t.x - ox) * PITCH, y: 4 + (t.y - oy) * PITCH, width: C, height: C, rx: 4, class: 't' }, ts); r.dataset.rep = t.rep; r.__b = t.id; blockRects.push(r);
-      const tx = svgEl('text', { x: 4 + (t.x - ox) * PITCH + C / 2, y: 4 + (t.y - oy) * PITCH + C / 2 }, ts); tx.textContent = t.id == null ? '' : t.id; });
+    placed.forEach(t => { const r = svgEl('rect', { x: PX(t.rep, t.x), y: PY(t.rep, t.y), width: C, height: C, rx: 4, class: 't' }, ts); r.dataset.rep = t.rep; r.__b = t.id; blockRects.push(r);
+      const tx = svgEl('text', { x: PX(t.rep, t.x) + C / 2, y: PY(t.rep, t.y) + C / 2 }, ts); tx.textContent = t.id == null ? '' : t.id; });
     // republic borders: each republic's tiles are grown by half a gap into rounded rects; stroking them and then filling them with the
     // background leaves one rounded outline around the whole group (the strokes between neighbouring tiles of one republic are covered)
-    { const byRep = {}; ALL_N.forEach(n => (byRep.Russia = byRep.Russia || []).push(TR[n])); placed.forEach(t => (byRep[t.rep] = byRep[t.rep] || []).push([t.x, t.y]));
+    { const byRep = repOf;
       const h = GAP / 2 + 0.5, g = svgEl('g', { 'pointer-events': 'none', class: 'bd' }, ts); ts.insertBefore(g, ts.firstChild);
-      Object.values(byRep).forEach(cs => { const mk = (cls) => cs.forEach(([x, y]) => svgEl('rect', { x: 4 + (x - ox) * PITCH - h, y: 4 + (y - oy) * PITCH - h, width: C + 2 * h, height: C + 2 * h, rx: 4 + h, class: cls }, g)); mk('bs'); mk('bf'); }); }
-    labels.forEach(l => { const t = svgEl('text', { x: 4 + (l.x - ox) * PITCH, y: 4 + (l.y - oy) * PITCH, class: 'rl' }, ts); t.textContent = l.rep; });
+      Object.entries(byRep).forEach(([rp, cs]) => { const mk = (cls) => cs.forEach(([x, y]) => svgEl('rect', { x: PX(rp, x) - h, y: PY(rp, y) - h, width: C + 2 * h, height: C + 2 * h, rx: 4 + h, class: cls }, g)); mk('bs'); mk('bf'); }); }
+    labels.forEach(l => { const t = svgEl('text', { x: PX(l.rep, l.x), y: PY(l.rep, l.y), class: 'rl' }, ts); t.textContent = l.rep; });
     const z = document.createElement('div'); z.className = 'zoom'; z.id = 'zoomctl'; z.innerHTML = '<button data-z="in" aria-label="Zoom in">+</button><button data-z="out" aria-label="Zoom out">−</button><button data-z="reset" aria-label="Reset view">⌂</button>'; box.appendChild(z);
     z.onclick = e => { const k = e.target.dataset.z; if (!k) return; if (k === 'reset') setVB({ ...full }); else zoom(k === 'in' ? 1.6 : 1 / 1.6); };
     selPath = svgEl('path', { d: '', fill: 'none', stroke: 'currentColor', 'stroke-width': 2.6, 'vector-effect': 'non-scaling-stroke', 'pointer-events': 'none' }, mapSvg);
