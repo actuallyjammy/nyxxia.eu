@@ -65,6 +65,27 @@ PEN=float(os.environ.get('PEN','3'))*CELL*CELL                 # a tile prefers 
 trep=np.array([('Russia' if a[0]=='R' else a[1]) for a in anch]); cown=np.array([c[4] or '' for c in cells])
 cost=cost+PEN*((cown[None,:]!=trep[:,None])&(cown[None,:]!=''))
 ri,ci=linear_sum_assignment(cost)
+# compaction: Russian tiles with almost no neighbours (Siberia / Far East) are pulled in, nearest first, to the free cell next to
+# the tile blob that lies closest to where they were, so the map reads as one landmass and keeps their west-east / north-south order
+pos={}
+for r,c in zip(ri,ci): pos[(cells[c][0],cells[c][1])]=r
+cheb=lambda p,q:max(abs(p[0]-q[0]),abs(p[1]-q[1]))
+def sparse(p): return anch[pos[p]][0]=='R' and sum(1 for q in pos if q!=p and cheb(p,q)<=2)<int(os.environ.get('NB','3'))
+for rnd in range(6):
+    fl=[p for p in pos if sparse(p)]
+    if not fl: break
+    core=set(p for p in pos if p not in fl); moved=False
+    for p in sorted(fl,key=lambda p:min(cheb(p,q) for q in core)):
+        cand=[(p[0]+dx,p[1]+dy) for q in core for dx in(-1,0,1) for dy in(-1,0,1) for p2 in [q] if True]
+        cand=set((q[0]+dx,q[1]+dy) for q in core for dx in (-1,0,1) for dy in (-1,0,1))-set(pos)-{p}
+        cand=[c for c in cand if sum(1 for q in core if cheb(c,q)<=1)>=2]
+        if not cand: continue
+        best=min(cand,key=lambda c:(c[0]-p[0])**2+(c[1]-p[1])**2)
+        if (best[0]-p[0])**2+(best[1]-p[1])**2>=(0 if False else 1):
+            pos[best]=pos.pop(p); core.add(best); moved=True
+    if not moved: break
+ri=np.array(list(pos.values())); cells=[(p[0],p[1]) for p in pos]; ci=np.arange(len(cells))
+cost=np.zeros((len(anch),len(cells)))
 out={'R':{},'B':{},'L':{}}
 for r,c in zip(ri,ci):
     k,rep,id_,_,_=anch[r]; i,j=cells[c][:2]
@@ -73,7 +94,7 @@ for r,c in zip(ri,ci):
 for rep,bl in out['B'].items():
     v=np.array(list(bl.values())); out['L'][rep]=[float(v[:,0].mean()),float(v[:,1].mean())]
 json.dump(out,open(D+'tiles.json','w'),separators=(',',':'))
-print('mean cost (cells): %.1f'%(np.sqrt(cost[ri,ci]).mean()/CELL))
+
 import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt
 fig,ax=plt.subplots(figsize=(16,8)); ax.set_aspect(1); ax.invert_yaxis(); ax.axis('off')
 col={'R':'#c33'}
