@@ -111,7 +111,7 @@
     ['UR', 'Party of Regions', '#6fa8dc', [40, 73, 74, 35, 35], 22.6], ['KPRF', 'Social Democratic Labour Party', '#e07fcf', [30, 28, 18, 36, 45], 21.4],
     ['LDPR', 'Communist Party', '#7a2a2a', [4, 75, 60, 55, 20], 12.8], ['NP', 'Christian Democratic Union', '#1a237e', [65, 70, 15, 26, 65], 13.4],
     ['SR', 'Liberal Democrats', '#eba35a', [45, 21, 8, 25, 60], 13.5], ['YAB', 'Social Patriots', '#5b8c3a', [25, 72, 75, 90, 25], 9.9],
-    ['ROD', 'Abolish the Soviet Union!', '#111111', [62, 65, 5, 70, 95], 3.5], ['CR', 'Free Democratic Party', '#f2e04a', [88, 30, 15, 30, 70], 1.7],
+    ['ROD', 'Abolish the Soviet Union!', '#111111', [62, 65, 5, 70, 95], 5], ['CR', 'Free Democratic Party', '#f2e04a', [88, 30, 15, 30, 70], 1.7],
     ['GA', 'Nationalists for the Union', '#7a5230', [60, 92, 87, 92, 20], 0.7], ['PEN', 'Party of Pensioners', '#9a9a9a', [25, 60, 65, 50, 40], 0],
     ['PDD', 'Party of Direct Democracy', '#c0a060', [50, 40, 50, 75, 80], 0.5]
   ];
@@ -119,7 +119,7 @@
     if (!ask('Replace the current parties (and alliances) with the "Party of Regions" set?')) return;
     state.parties = state.parties.filter(p => !p.custom); state.alliances = [];
     SET.forEach(([id, name, color, pos, share]) => { const p = P(id); if (!p) return; p.name = name; p.short = name.split(/\s+/).map(w => w[0]).join('').slice(0, 4).toUpperCase(); p.color = color; p.pos = pos.slice(); p.share = share; const t0 = TABLE.find(x => x.id === id); p.fresh = true; p.basePos = t0 ? t0.pos.slice() : pos.slice(); p.fptp = { run: 'all', bonus: 0, districts: [] }; });
-    renderShares(); renderAlliances(); renderPartyCards(); schedule();
+    setShare('ROD', 5); renderShares(); renderAlliances(); renderPartyCards(); schedule();   // ASU! at 5% (others rescaled to fill the rest)
   };
 
   function syncDials(skip) {
