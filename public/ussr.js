@@ -483,10 +483,13 @@
     Object.entries(TILES.L).forEach(([rep, c]) => labels.push({ rep, x: c[0] + 0.5, y: c[1] + 0.5 }));
     const allx = [...ALL_N.map(n => TR[n][0]), ...placed.map(t => t.x)], ally = [...ALL_N.map(n => TR[n][1]), ...placed.map(t => t.y)];
     const ox = Math.min(...allx), oy = Math.min(...ally), tcols = Math.max(...allx) - ox + 1, trows = Math.max(...ally) - oy + 1;
-    // extra room between republics: each republic's tiles are nudged away from Russia's centre by SP px, so every border has a small visible space
-    const SP = 3, repOf = {}; ALL_N.forEach(n => { (repOf.Russia = repOf.Russia || []).push(TR[n]); }); placed.forEach(t => (repOf[t.rep] = repOf[t.rep] || []).push([t.x, t.y]));
-    const cen = r => { const v = repOf[r]; return [v.reduce((a, c) => a + c[0], 0) / v.length, v.reduce((a, c) => a + c[1], 0) / v.length]; }, c0 = cen('Russia'), off = { Russia: [0, 0] };
-    Object.keys(repOf).forEach(r => { if (r === 'Russia') return; const c = cen(r), dx = c[0] - c0[0], dy = c[1] - c0[1], L = Math.hypot(dx, dy) || 1; off[r] = [SP * dx / L, SP * dy / L]; });
+    // detach the republics: every republic group gets a translation so that wherever two tiles of different republics touch, the space
+    // between them is at least GM px (iterative relaxation; Russia moves too)
+    const repOf = {}, cellRep = new Map(); ALL_N.forEach(n => { (repOf.Russia = repOf.Russia || []).push(TR[n]); cellRep.set(TR[n].join(','), 'Russia'); }); placed.forEach(t => { (repOf[t.rep] = repOf[t.rep] || []).push([t.x, t.y]); cellRep.set(t.x + ',' + t.y, t.rep); });
+    const GM = 12, off = {}; Object.keys(repOf).forEach(r => { off[r] = [0, 0]; });
+    const pairs = []; cellRep.forEach((a, k) => { const [x, y] = k.split(',').map(Number); [[1, 0], [0, 1]].forEach(([dx, dy]) => { const b = cellRep.get((x + dx) + ',' + (y + dy)); if (b && b !== a) pairs.push([a, b, dx ? 0 : 1]); }); });
+    for (let it = 0; it < 3000; it++) pairs.forEach(([a, b, ax]) => { const def = GM - (GAP + off[b][ax] - off[a][ax]); if (def > 0) { off[a][ax] -= def * 0.1; off[b][ax] += def * 0.1; } });
+    const mo = Object.values(off).reduce((m, o) => Math.max(m, Math.abs(o[0]), Math.abs(o[1])), 0), SP = Math.ceil(mo) + 2;
     const PX = (r, x) => 4 + SP + (x - ox) * PITCH + off[r][0], PY = (r, y) => 4 + SP + (y - oy) * PITCH + off[r][1];
     const ts = svgEl('svg', { id: 'tileSvg', viewBox: `0 0 ${tcols * PITCH + 8 + 2 * SP} ${trows * PITCH + 8 + 2 * SP}`, style: 'display:none' }, null); box.appendChild(ts);
     ALL_N.forEach(n => { const [x, y] = TR[n]; const r = svgEl('rect', { x: PX('Russia', x), y: PY('Russia', y), width: C, height: C, rx: 4, class: 't' }, ts); r.dataset.n = n; r.dataset.r = D[n].r; rects[n] = r;
@@ -754,7 +757,7 @@
   });
 
   /* ---------- boot ---------- */
-  Promise.all(['ussr/districts.json?v=4', 'ussr/party-ideology.json?v=2', 'ussr/map.json?v=3', 'ussr/tiles.json?v=2'].map(u => fetch(u).then(r => r.json()))).then(([d, i, m, t]) => {
+  Promise.all(['ussr/districts.json?v=4', 'ussr/party-ideology.json?v=2', 'ussr/map.json?v=3', 'ussr/tiles.json?v=3'].map(u => fetch(u).then(r => r.json()))).then(([d, i, m, t]) => {
     UD = d; IDEO = i; MAP = m; TILES = t;
     state = load() || fresh('aavg_yab_tr');
     computeUnion0();
