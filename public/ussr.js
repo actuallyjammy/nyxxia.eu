@@ -489,13 +489,11 @@
     blockRects = [];
     placed.forEach(t => { const r = svgEl('rect', { x: 4 + (t.x - ox) * PITCH, y: 4 + (t.y - oy) * PITCH, width: C, height: C, rx: 4, class: 't' }, ts); r.dataset.rep = t.rep; r.__b = t.id; blockRects.push(r);
       const tx = svgEl('text', { x: 4 + (t.x - ox) * PITCH + C / 2, y: 4 + (t.y - oy) * PITCH + C / 2 }, ts); tx.textContent = t.id == null ? '' : t.id; });
-    // republic borders: a line in the gap wherever a tile's neighbour belongs to another republic (or to nothing)
-    { const own = new Map(); ALL_N.forEach(n => own.set(TR[n].join(','), 'Russia')); placed.forEach(t => own.set(t.x + ',' + t.y, t.rep));
-      const h = GAP / 2; let d = '';
-      own.forEach((rep, k) => { const [x, y] = k.split(',').map(Number), X = 4 + (x - ox) * PITCH, Y = 4 + (y - oy) * PITCH;
-        [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dy]) => { const nb = own.get((x + dx) + ',' + (y + dy)); if (nb === rep || (nb && rep > nb)) return;
-          if (dx) { const lx = dx > 0 ? X + C + h : X - h; d += `M${lx},${Y - h}L${lx},${Y + C + h}`; } else { const ly = dy > 0 ? Y + C + h : Y - h; d += `M${X - h},${ly}L${X + C + h},${ly}`; } }); });
-      svgEl('path', { d, class: 'bd', fill: 'none', 'pointer-events': 'none' }, ts); }
+    // republic borders: each republic's tiles are grown by half a gap into rounded rects; stroking them and then filling them with the
+    // background leaves one rounded outline around the whole group (the strokes between neighbouring tiles of one republic are covered)
+    { const byRep = {}; ALL_N.forEach(n => (byRep.Russia = byRep.Russia || []).push(TR[n])); placed.forEach(t => (byRep[t.rep] = byRep[t.rep] || []).push([t.x, t.y]));
+      const h = GAP / 2 + 0.5, g = svgEl('g', { 'pointer-events': 'none', class: 'bd' }, ts); ts.insertBefore(g, ts.firstChild);
+      Object.values(byRep).forEach(cs => { const mk = (cls) => cs.forEach(([x, y]) => svgEl('rect', { x: 4 + (x - ox) * PITCH - h, y: 4 + (y - oy) * PITCH - h, width: C + 2 * h, height: C + 2 * h, rx: 4 + h, class: cls }, g)); mk('bs'); mk('bf'); }); }
     labels.forEach(l => { const t = svgEl('text', { x: 4 + (l.x - ox) * PITCH, y: 4 + (l.y - oy) * PITCH, class: 'rl' }, ts); t.textContent = l.rep; });
     const z = document.createElement('div'); z.className = 'zoom'; z.id = 'zoomctl'; z.innerHTML = '<button data-z="in" aria-label="Zoom in">+</button><button data-z="out" aria-label="Zoom out">−</button><button data-z="reset" aria-label="Reset view">⌂</button>'; box.appendChild(z);
     z.onclick = e => { const k = e.target.dataset.z; if (!k) return; if (k === 'reset') setVB({ ...full }); else zoom(k === 'in' ? 1.6 : 1 / 1.6); };

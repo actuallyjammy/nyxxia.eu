@@ -34,4 +34,5 @@ button.camprow:hover,button.camprow.on{background:var(--surface2)}button.camprow
 
 .camprow em{font-style:normal;min-width:46px;text-align:right;font-variant-numeric:tabular-nums;color:var(--muted,#8a93a6)}.camprow b{min-width:52px;text-align:right}.camprow.hdr{position:sticky;top:0;background:var(--surface);font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted,#8a93a6)}.camprow.hdr em,.camprow.hdr b{font:600 11px var(--f-body)}
 
-.mapbox path.bd{stroke:var(--tx);stroke-opacity:.55;stroke-width:2.2px;stroke-linecap:square}
+.mapbox .bd .bs{fill:none;stroke:var(--tx);stroke-opacity:.55;stroke-width:4.4px}
+.mapbox .bd .bf{fill:var(--surface2);stroke:none}
