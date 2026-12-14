@@ -22,7 +22,12 @@ def geom(d):
         if len(a)>=3: rs.append(Polygon(a).buffer(0))
     return unary_union(rs)
 # ---- Russia: existing tiles
-BASE=json.load(open(H+'/tiles_base.json')); RT={n:tuple(v) for n,v in BASE['R'].items()}
+BASE=json.load(open(H+'/tiles_base.json'))     # geographic layout, used only to place the republics relative to Russia
+RT={str(d['n']):tuple(RG['tiles'][str(d['n'])]) for d in RG['districts']}   # Russia keeps its own tile cartogram
+_B=np.array([BASE['R'][n] for n in RT],float); _G=np.array(list(RT.values()),float)
+def _f(p): p=np.atleast_2d(p); x,y=p[:,0],p[:,1]; return np.stack([np.ones_like(x),x,y,x*x,x*y,y*y],-1)
+_C=np.linalg.lstsq(_f(_B),_G,rcond=None)[0]
+base2g=lambda p:(_f(p)@_C)[0]
 # ---- republic patches
 rng=np.random.default_rng(1); ents={}
 for e in M['entries']:
@@ -57,7 +62,7 @@ for rep,es in ents.items():
 # ---- placement: start at the geographic spot, then push apart
 pos={}; Rt=np.array(list(RT.values()),float)
 for rep,p in patches.items():
-    ctr=np.array(BASE['L'][rep])+0.5; pos[rep]=ctr-(p['ij'].max(0)+1)/2
+    ctr=base2g(np.array(BASE['L'][rep])+0.5); pos[rep]=ctr-(p['ij'].max(0)+1)/2
 init={r:v.copy() for r,v in pos.items()}
 # place patches one by one (biggest first) at their geographic spot, sliding outward away from Russia's centre until clear of every
 # tile already placed by at least GAPC tile-widths: no overlaps by construction, and each republic stays on its own side of Russia
