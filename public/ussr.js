@@ -271,7 +271,11 @@
   E.setWeights([1.0, 0.8, 3.3, 0.9, 3.0]);
   const REP_SOV = { EST: 92, LVA: 92, LTU: 94, GEO: 88, ARM: 80, MDA: 75, AZE: 68, UKR: 55, UZB: 55, KAZ: 48, TJK: 55, TKM: 62, KGZ: 58, BLR: 45 };
   const UKR_SOV = [[/Львів|Івано-Франків|Терноп/, 90], [/Волин|Рівн|Закарпат|Чернівец/, 80], [/Київ$|м\.Київ/, 70], [/Донец|Луган|Крим|Севастоп/, 25], [/Дніпро|Запоріж|Миколаїв|Одес|Харків|Херсон/, 40]];
-  const RU_SOV = [[/Татарстан/, 85], [/Чечен/, 75], [/Дагестан/, 70], [/Башкортостан/, 70], [/Тыва|Тува/, 65], [/Саха|Якут/, 60], [/Ингуш|Кабардин|Карачаев|Осети/, 55], [/Республика/, 45], [/автономн/, 30], [/Город Москва|Москва$/, 8], [/Санкт-Петербург/, 15], [/Калининград/, 25], [/Приморск|Хабаровск|Сахалин|Камчат|Магадан|Забайкал|Амурск|Иркутск|Новосибирск|Красноярск/, 25], [/Краснодар|Ставрополь|Ростов|Волгоград/, 12]];
+  const RU_SOV = [[/Татарстан/, 85], [/Чечен/, 75], [/Дагестан/, 70], [/Башкортостан/, 55], [/Тыва|Тува/, 65], [/Саха|Якут/, 60], [/Ингуш|Кабардин|Карачаев|Осети/, 55], [/Республика/, 45], [/автономн/, 30], [/Город Москва|Москва$/, 8], [/Санкт-Петербург/, 15], [/Калининград/, 25], [/Приморск|Хабаровск|Сахалин|Камчат|Магадан|Забайкал|Амурск|Иркутск|Новосибирск|Красноярск/, 25], [/Краснодар|Ставрополь|Ростов|Волгоград/, 12]];
+  // my own regional estimates (not data): the 2019 list votes understate how differently east and west Ukraine see Moscow, so shift the block ideal
+  // [econ, social, geo, style] by region: Donbas/Crimea strongly Eurasia-leaning and more conservative, the south and Kharkiv/Dnipro less so, Galicia strongly Europe-leaning
+  const UKR_ADJ = [[/Львів|Івано-Франків|Терноп/, [0, 0, -12, 0]], [/Волин|Рівн|Закарпат|Чернівец/, [0, 0, -7, 0]], [/Донец|Луган|Крим|Севастоп/, [0, 9, 24, 0]], [/Дніпро|Запоріж|Миколаїв|Одес|Харків|Херсон/, [0, 4, 15, 0]]];
+  const ukrAdj = b => { const t = (b.units || []).join(' '); for (const [re, v] of UKR_ADJ) if (re.test(t)) return v; return [0, 0, 0, 0]; };
   const sovBlock = (rep, b) => { const t = (b.units || []).join(' '); if (rep === 'UKR') { for (const [re, v] of UKR_SOV) if (re.test(t)) return v; return 62; } return REP_SOV[rep] ?? 50; };
   const sovRu = d => { const t = ((G.regions[d.region] || {}).name || '') + ' ' + (d.name || ''); for (const [re, v] of RU_SOV) if (re.test(t)) return v; return 15; };
   const pd5 = p => (p.length >= 5 ? p : p.concat(Array(5 - p.length).fill(50)));
@@ -309,9 +313,12 @@
   }
   function buildGlobalAdj() {
     GADJ = {}; if (!U.globals.length) return;
-    const reps = Object.keys(UD.republics), cen = {}; reps.forEach(k => { cen[k] = repCentre(k); });
+    const reps = Object.keys(UD.republics), bi = {};
+    // a republic's fit for a party = the weighted mean over its blocks of exp(-gfit * distance to the block's ideal), so a party that is strong in
+    // one region (Party of Regions in the Donbas) still gets a real share of a republic whose average voter is far from it
+    reps.forEach(k => { const r = UD.republics[k], v = variantOf(k); bi[k] = r.districts.map(b => { const L = b.lists[v] || b.lists[r.default] || {}, o = [0, 0, 0, 0, 0]; let t = 0; for (const q in L) { if (NOWIN.test(q)) continue; const ps = posOf(k, q); t += L[q]; for (let x = 0; x < 4; x++) o[x] += L[q] * ps[x]; } const id = o.map(x => t ? x / t : 50); id[4] = sovBlock(k, b); if (k === 'UKR') { const j = ukrAdj(b); for (let x = 0; x < 4; x++) id[x] = clamp(id[x] + j[x], 0, 100); } return { w: b.weight, id }; }); });
     const pw = reps.reduce((a, k) => a + POP[k], 0);
-    U.globals.forEach(g => { const pos = pd5(g.pos), f = {}; reps.forEach(k => { f[k] = Math.exp(-(state.gfit ?? 1.2) * E.dist2(cen[k], pos)); }); const Z = reps.reduce((a, k) => a + POP[k] * f[k], 0) / pw || 1; reps.forEach(k => { (GADJ[k] = GADJ[k] || {})[g.id] = f[k] / Z; }); });
+    U.globals.forEach(g => { const pos = pd5(g.pos), f = {}; reps.forEach(k => { const W = bi[k].reduce((a, x) => a + x.w, 0) || 1; f[k] = bi[k].reduce((a, x) => a + x.w * Math.exp(-(state.gfit ?? 1.2) * E.dist2(x.id, pos)), 0) / W; }); const Z = reps.reduce((a, k) => a + POP[k] * f[k], 0) / pw || 1; reps.forEach(k => { (GADJ[k] = GADJ[k] || {})[g.id] = f[k] / Z; }); });
   }
   function modelRep(rep, blocks, nt, tv, v, e) {
     const baseKeys = Object.keys(nt), custom = (e.custom || []).concat(U.globals), keys = baseKeys.concat(custom.map(c => c.id)), N = keys.length;
@@ -324,7 +331,7 @@
     if (!e.shares && GADJ[rep]) { let before = 0, after = 0; keys.forEach((k, i) => { if (isGlobal(k)) { before += target[i]; target[i] *= GADJ[rep][k] ?? 1; after += target[i]; } }); if (after > 0) keys.forEach((k, i) => { if (isGlobal(k)) target[i] *= before / after; }); }
     const alpha = state.alpha ?? 0.6, lam = state.lambda ?? 0.6, kappa = state.kappa ?? 1.6, pos = keys.map(k => posOf(rep, k));
     const v0 = blocks.map(b => keys.map(k => alpha * (b.L[k] || 0) + (1 - alpha) * (n0[k] || 0)));
-    const ideal = v0.map((row, d) => { const o = [0, 0, 0, 0, 0]; let sum = 0; baseKeys.forEach((k, i) => { sum += row[i]; for (let a = 0; a < 4; a++) o[a] += row[i] * pos[i][a]; }); const r = o.map(x => sum ? x / sum : 50); r[4] = sovBlock(rep, blocks[d]); return r; });
+    const ideal = v0.map((row, d) => { const o = [0, 0, 0, 0, 0]; let sum = 0; baseKeys.forEach((k, i) => { sum += row[i]; for (let a = 0; a < 4; a++) o[a] += row[i] * pos[i][a]; }); const r = o.map(x => sum ? x / sum : 50); r[4] = sovBlock(rep, blocks[d]); if (rep === 'UKR') { const j = ukrAdj(blocks[d]); for (let a = 0; a < 4; a++) r[a] = clamp(r[a] + j[a], 0, 100); } return r; });
     // capitals lean more liberal / outward-looking (my assumption, only used where the published data has no regional breakdown); per-block overrides win
     const tops = blocks.map(b => Math.max(...Object.values(b.L))), uniform = Math.max(...tops) - Math.min(...tops) < 0.02;
     blocks.forEach((b, d) => { b.capital = CAPRE.test((b.units || [''])[0]); if (uniform && b.capital) ideal[d] = ideal[d].map((x, a) => clamp(x + CAPOFF[a], 0, 100)); });
