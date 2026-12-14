@@ -501,7 +501,10 @@
     // background leaves one rounded outline around the whole group (the strokes between neighbouring tiles of one republic are covered)
     { const byRep = repOf;
       const h = GAP / 2 + 0.5, g = svgEl('g', { 'pointer-events': 'none', class: 'bd' }, ts); ts.insertBefore(g, ts.firstChild);
-      Object.entries(byRep).forEach(([rp, cs]) => { const mk = (cls) => cs.forEach(([x, y]) => svgEl('rect', { x: PX(rp, x) - h, y: PY(rp, y) - h, width: C + 2 * h, height: C + 2 * h, rx: 4 + h, class: cls }, g)); mk('bs'); mk('bf'); }); }
+      Object.entries(byRep).forEach(([rp, cs]) => { const mk = (cls) => cs.forEach(([x, y]) => svgEl('rect', { x: PX(rp, x) - h, y: PY(rp, y) - h, width: C + 2 * h, height: C + 2 * h, rx: 4 + h, class: cls }, g)); mk('bs'); mk('bf');
+        // square bridges across the gaps between tiles of the same republic, so the rounded corners leave no stroke specks at the junctions
+        cs.forEach(([x, y]) => { if (cellRep.get((x + 1) + ',' + y) === rp) svgEl('rect', { x: PX(rp, x) + C - h, y: PY(rp, y) - h, width: GAP + 2 * h, height: C + 2 * h, class: 'bf' }, g);
+          if (cellRep.get(x + ',' + (y + 1)) === rp) svgEl('rect', { x: PX(rp, x) - h, y: PY(rp, y) + C - h, width: C + 2 * h, height: GAP + 2 * h, class: 'bf' }, g); }); }); }
     labels.forEach(l => { const t = svgEl('text', { x: PX(l.rep, l.x), y: PY(l.rep, l.y), class: 'rl' }, ts); t.textContent = l.rep; });
     const z = document.createElement('div'); z.className = 'zoom'; z.id = 'zoomctl'; z.innerHTML = '<button data-z="in" aria-label="Zoom in">+</button><button data-z="out" aria-label="Zoom out">−</button><button data-z="reset" aria-label="Reset view">⌂</button>'; box.appendChild(z);
     z.onclick = e => { const k = e.target.dataset.z; if (!k) return; if (k === 'reset') setVB({ ...full }); else zoom(k === 'in' ? 1.6 : 1 / 1.6); };
