@@ -69,6 +69,42 @@ ri,ci=linear_sum_assignment(cost)
 # the tile blob that lies closest to where they were, so the map reads as one landmass and keeps their west-east / north-south order
 pos={}
 for r,c in zip(ri,ci): pos[(cells[c][0],cells[c][1])]=r
+# annealing: swap/move tiles to make every republic a compact, contiguous block (fewer republic-to-republic contacts), while
+# staying close to the geographic anchor, so the republics can then be pulled apart cleanly in the page
+import random,math
+random.seed(7); LAM=float(os.environ.get('LAM','1.6')); LAME=float(os.environ.get('LAME','0.35')); ITER=int(os.environ.get('ITER','400000'))
+repOfA=[('Russia' if a_[0]=='R' else a_[1]) for a_ in anch]
+anc=[((a_[3]-x0)/CELL-.5,(a_[4]-y0)/CELL-.5) for a_ in anch]
+allowed=set((c_[0],c_[1]) for c_ in cells)
+N4=((1,0),(-1,0),(0,1),(0,-1))
+def pen(p,r):
+    t=0.0
+    for dx,dy in N4:
+        q=pos.get((p[0]+dx,p[1]+dy))
+        if q is None: t+=LAME
+        elif repOfA[q]!=r: t+=LAM
+    return t
+def tilecost(p,t): return (p[0]-anc[t][0])**2+(p[1]-anc[t][1])**2
+for it in range(ITER):
+    T=1.2*(0.02/1.2)**(it/ITER)
+    p=random.choice(list(pos)) if it%50==0 or 'pl' not in dir() else pl[random.randrange(len(pl))]
+    if it%50==0: pl=list(pos)
+    if p not in pos: continue
+    dx,dy=random.choice([(1,0),(-1,0),(0,1),(0,-1),(1,1),(-1,1),(1,-1),(-1,-1),(2,0),(0,2),(-2,0),(0,-2)])
+    p2=(p[0]+dx,p[1]+dy)
+    if p2 not in allowed: continue
+    t=pos[p]; u=pos.get(p2)
+    before=tilecost(p,t)+pen(p,repOfA[t])+(tilecost(p2,u)+pen(p2,repOfA[u]) if u is not None else 0)
+    pos[p2]=t
+    if u is None: del pos[p]
+    else: pos[p]=u
+    after=tilecost(p2,t)+pen(p2,repOfA[t])+(tilecost(p,u)+pen(p,repOfA[u]) if u is not None else 0)
+    d=after-before
+    if d>0 and random.random()>=math.exp(-d/T):   # revert
+        pos[p]=t
+        if u is None: del pos[p2]
+        else: pos[p2]=u
+pl=None
 cheb=lambda p,q:max(abs(p[0]-q[0]),abs(p[1]-q[1]))
 def sparse(p): return anch[pos[p]][0]=='R' and sum(1 for q in pos if q!=p and cheb(p,q)<=2)<int(os.environ.get('NB','3'))
 for rnd in range(6):
