@@ -479,19 +479,16 @@
     // tile grid: precomputed by tools/ussr/tilegrid.py (optimal assignment of every tile's geographic spot to a free cell of a grid laid
     // over the union's land), so the tiles together keep the outline of the USSR
     const C = 30, GAP = 6, PITCH = C + GAP, TR = TILES.R, placed = [], labels = [];
-    Object.entries(TILES.B).forEach(([rep, bl]) => Object.entries(bl).forEach(([id, c]) => placed.push({ rep, id: +id, x: c[0], y: c[1] })));
-    Object.entries(TILES.L).forEach(([rep, c]) => labels.push({ rep, x: c[0] + 0.5, y: c[1] + 0.5 }));
+    Object.entries(TILES.B).forEach(([rep, bl]) => Object.entries(bl).forEach(([id, c]) => placed.push({ rep, id: +id, x: c[0] + TILES.O[rep][0], y: c[1] + TILES.O[rep][1], ix: c[0], iy: c[1] })));
+    // each republic is a rigid patch of tiles shaped like the republic (tools/ussr/tilegrid.py): integer cell + the patch's own offset
     const allx = [...ALL_N.map(n => TR[n][0]), ...placed.map(t => t.x)], ally = [...ALL_N.map(n => TR[n][1]), ...placed.map(t => t.y)];
     const ox = Math.min(...allx), oy = Math.min(...ally), tcols = Math.max(...allx) - ox + 1, trows = Math.max(...ally) - oy + 1;
     // detach the republics: every republic group gets a translation so that wherever two tiles of different republics touch, the space
     // between them is at least GM px (iterative relaxation; Russia moves too)
-    const repOf = {}, cellRep = new Map(); ALL_N.forEach(n => { (repOf.Russia = repOf.Russia || []).push(TR[n]); cellRep.set(TR[n].join(','), 'Russia'); }); placed.forEach(t => { (repOf[t.rep] = repOf[t.rep] || []).push([t.x, t.y]); cellRep.set(t.x + ',' + t.y, t.rep); });
-    const GM = 24, off = {}; Object.keys(repOf).forEach(r => { off[r] = [0, 0]; });
-    const pairs = []; cellRep.forEach((a, k) => { const [x, y] = k.split(',').map(Number); [[1, 0], [0, 1]].forEach(([dx, dy]) => { const b = cellRep.get((x + dx) + ',' + (y + dy)); if (b && b !== a) pairs.push([a, b, dx ? 0 : 1]); }); });
-    for (let it = 0; it < 12000; it++) pairs.forEach(([a, b, ax]) => { const def = GM - (GAP + off[b][ax] - off[a][ax]); if (def > 0) { off[a][ax] -= def * 0.1; off[b][ax] += def * 0.1; } });
-    const mo = Object.values(off).reduce((m, o) => Math.max(m, Math.abs(o[0]), Math.abs(o[1])), 0), SP = Math.ceil(mo) + 2;
-    const PX = (r, x) => 4 + SP + (x - ox) * PITCH + off[r][0], PY = (r, y) => 4 + SP + (y - oy) * PITCH + off[r][1];
-    const ts = svgEl('svg', { id: 'tileSvg', viewBox: `0 0 ${tcols * PITCH + 8 + 2 * SP} ${trows * PITCH + 8 + 2 * SP}`, style: 'display:none' }, null); box.appendChild(ts);
+    const repOf = {}, cellRep = new Set(); ALL_N.forEach(n => { (repOf.Russia = repOf.Russia || []).push([TR[n][0], TR[n][1], TR[n][0], TR[n][1]]); cellRep.add('Russia:' + TR[n].join(',')); }); placed.forEach(t => { (repOf[t.rep] = repOf[t.rep] || []).push([t.x, t.y, t.ix, t.iy]); cellRep.add(t.rep + ':' + t.ix + ',' + t.iy); });
+    Object.entries(repOf).forEach(([rep, cs]) => { if (rep !== 'Russia') labels.push({ rep, x: cs.reduce((a, c) => a + c[0], 0) / cs.length + 0.5, y: cs.reduce((a, c) => a + c[1], 0) / cs.length + 0.5 }); });
+    const SP = 4, PX = (r, x) => 4 + SP + (x - ox) * PITCH, PY = (r, y) => 4 + SP + (y - oy) * PITCH;
+    const ts = svgEl('svg', { id: 'tileSvg', viewBox: `0 0 ${tcols * PITCH + 16 + 2 * SP} ${trows * PITCH + 16 + 2 * SP}`, style: 'display:none' }, null); box.appendChild(ts);
     ALL_N.forEach(n => { const [x, y] = TR[n]; const r = svgEl('rect', { x: PX('Russia', x), y: PY('Russia', y), width: C, height: C, rx: 4, class: 't' }, ts); r.dataset.n = n; r.dataset.r = D[n].r; rects[n] = r;
       const t = svgEl('text', { x: PX('Russia', x) + C / 2, y: PY('Russia', y) + C / 2 }, ts); t.textContent = n; });
     blockRects = [];
@@ -503,8 +500,8 @@
       const h = GAP / 2 + 0.5, g = svgEl('g', { 'pointer-events': 'none', class: 'bd' }, ts); ts.insertBefore(g, ts.firstChild);
       Object.entries(byRep).forEach(([rp, cs]) => { const mk = (cls) => cs.forEach(([x, y]) => svgEl('rect', { x: PX(rp, x) - h, y: PY(rp, y) - h, width: C + 2 * h, height: C + 2 * h, rx: 4 + h, class: cls }, g)); mk('bs'); mk('bf');
         // square bridges across the gaps between tiles of the same republic, so the rounded corners leave no stroke specks at the junctions
-        cs.forEach(([x, y]) => { if (cellRep.get((x + 1) + ',' + y) === rp) svgEl('rect', { x: PX(rp, x) + C - h, y: PY(rp, y) - h, width: GAP + 2 * h, height: C + 2 * h, class: 'bf' }, g);
-          if (cellRep.get(x + ',' + (y + 1)) === rp) svgEl('rect', { x: PX(rp, x) - h, y: PY(rp, y) + C - h, width: C + 2 * h, height: GAP + 2 * h, class: 'bf' }, g); }); }); }
+        cs.forEach(([x, y, ix, iy]) => { if (cellRep.has(rp + ':' + (ix + 1) + ',' + iy)) svgEl('rect', { x: PX(rp, x) + C - h, y: PY(rp, y) - h, width: GAP + 2 * h, height: C + 2 * h, class: 'bf' }, g);
+          if (cellRep.has(rp + ':' + ix + ',' + (iy + 1))) svgEl('rect', { x: PX(rp, x) - h, y: PY(rp, y) + C - h, width: C + 2 * h, height: GAP + 2 * h, class: 'bf' }, g); }); }); }
     labels.forEach(l => { const t = svgEl('text', { x: PX(l.rep, l.x), y: PY(l.rep, l.y), class: 'rl' }, ts); t.textContent = l.rep; });
     const z = document.createElement('div'); z.className = 'zoom'; z.id = 'zoomctl'; z.innerHTML = '<button data-z="in" aria-label="Zoom in">+</button><button data-z="out" aria-label="Zoom out">−</button><button data-z="reset" aria-label="Reset view">⌂</button>'; box.appendChild(z);
     z.onclick = e => { const k = e.target.dataset.z; if (!k) return; if (k === 'reset') setVB({ ...full }); else zoom(k === 'in' ? 1.6 : 1 / 1.6); };
@@ -761,7 +758,7 @@
   });
 
   /* ---------- boot ---------- */
-  Promise.all(['ussr/districts.json?v=4', 'ussr/party-ideology.json?v=2', 'ussr/map.json?v=3', 'ussr/tiles.json?v=5'].map(u => fetch(u).then(r => r.json()))).then(([d, i, m, t]) => {
+  Promise.all(['ussr/districts.json?v=4', 'ussr/party-ideology.json?v=2', 'ussr/map.json?v=3', 'ussr/tiles.json?v=6'].map(u => fetch(u).then(r => r.json()))).then(([d, i, m, t]) => {
     UD = d; IDEO = i; MAP = m; TILES = t;
     state = load() || fresh('aavg_yab_tr');
     computeUnion0();
